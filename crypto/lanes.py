@@ -1145,7 +1145,13 @@ def _known_strategies() -> set[str]:
     is managed by crypto/btc_straddle.py, not this module's per-(strategy, coin)
     loop, but its state-file slots live in the same st dict this prunes — omitting
     it here crashes _build_exit_row (no "side" key on a 2-leg straddle position)."""
-    return {"ny_n_break", "ichimoku", "cpr_trend", "btc_daily_straddle"} | set(_SIMPLE)
+    return {
+        "ny_n_break",
+        "ichimoku",
+        "cpr_trend",
+        "btc_daily_straddle",
+        "btc_us_skip_strangle",  # same 2-leg shape, managed by crypto/btc_strangle.py
+    } | set(_SIMPLE)
 
 
 def _close_slot_at_mark(st, key, client, fx, now_utc, events, reason) -> None:
@@ -1311,13 +1317,13 @@ def _close_position_manual_locked(key: str, client: DeltaClient | None) -> dict[
     pos = slot.get("position")
     if not pos:
         return {"ok": False, "error": f"no open position for {key}"}
-    if strat == "btc_daily_straddle":
-        # 2-leg straddle positions have no "side" key -- the rest of this
+    if strat in ("btc_daily_straddle", "btc_us_skip_strangle"):
+        # 2-leg option positions have no "side" key -- the rest of this
         # function (and _build_exit_row) assumes a single-leg perp shape.
-        # CR-01: manual close isn't implemented for this strategy yet.
+        # CR-01: manual close isn't implemented for these strategies yet.
         return {
             "ok": False,
-            "error": "manual close for btc_daily_straddle is not implemented yet",
+            "error": f"manual close for {strat} is not implemented yet",
         }
 
     try:

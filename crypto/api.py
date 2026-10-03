@@ -15,7 +15,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 
 from index_ai.admin_auth import require_admin_secret
 
-from crypto import btc_straddle, charges, executor, journal, lanes, sizing
+from crypto import btc_straddle, btc_strangle, charges, executor, journal, lanes, sizing
 from crypto._util import num
 from crypto.ml import gate as ml_gate
 from crypto.ml import model as ml_model
@@ -57,6 +57,7 @@ def crypto_status() -> dict:
             "cpr_trend": s.cpr_trend_enabled,
             "rsi_adx_trend": s.rsi_adx_trend_enabled,
             "btc_daily_straddle": s.btc_straddle_enabled,
+            "btc_us_skip_strangle": s.btc_strangle_enabled,
         },
         "sizing": {
             "margin_per_position_usd": s.margin_per_position_usd,
@@ -302,10 +303,13 @@ def crypto_positions() -> dict:
         if ":" not in k or not isinstance(v, dict) or not v.get("position"):
             continue
         p = dict(v["position"])
-        if btc_straddle.is_straddle_position(p):
+        if btc_strangle.is_strangle_position(p) or btc_straddle.is_straddle_position(p):
             # a different position shape (two option legs, no side/entry_price)
-            # — the perp math below would compute nonsense on it
-            info = btc_straddle.unrealized(p, client)
+            # — the perp math below would compute nonsense on it. The strangle
+            # also has call_symbol, so it must be told apart first: it prices
+            # each leg separately (one may already be stopped out).
+            lane = btc_strangle if btc_strangle.is_strangle_position(p) else btc_straddle
+            info = lane.unrealized(p, client)
             p.update(info)
             if info.get("unrealized_usd") is not None:
                 open_pnl_usd += info["unrealized_usd"]
@@ -513,6 +517,7 @@ def set_config(
     cpr_trend_enabled: bool | None = Body(None, embed=True),
     rsi_adx_trend_enabled: bool | None = Body(None, embed=True),
     btc_straddle_enabled: bool | None = Body(None, embed=True),
+    btc_strangle_enabled: bool | None = Body(None, embed=True),
     nbreak_allround: bool | None = Body(None, embed=True),
     session_start: str | None = Body(None, embed=True),
     session_end: str | None = Body(None, embed=True),
@@ -555,6 +560,8 @@ def set_config(
         values["CRYPTO_RSI_ADX_TREND_ENABLED"] = "true" if rsi_adx_trend_enabled else "false"
     if btc_straddle_enabled is not None:
         values["CRYPTO_BTC_STRADDLE_ENABLED"] = "true" if btc_straddle_enabled else "false"
+    if btc_strangle_enabled is not None:
+        values["CRYPTO_BTC_STRANGLE_ENABLED"] = "true" if btc_strangle_enabled else "false"
     if nbreak_allround is not None:
         values["CRYPTO_NBREAK_ALLROUND"] = "true" if nbreak_allround else "false"
     for name, raw in (("CRYPTO_SESSION_START", session_start), ("CRYPTO_SESSION_END", session_end)):

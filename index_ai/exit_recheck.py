@@ -327,8 +327,9 @@ def _india_replay_gate(row: dict[str, Any], trades: list[dict[str, Any]]) -> tup
 # First "point trail:" exit in the crypto journal (verified in research); earlier rows used the
 # older P&L-% trail and are not "trades under today's rule".
 CRYPTO_POINT_TRAIL_SINCE = "2026-09-25T12:00:00+00:00"
-# These two run their own trails, not the 1.6% point trail.
-CRYPTO_OWN_TRAIL = frozenset({"ak_roxx_pro", "btc_daily_straddle"})
+# These run their own exits, not the 1.6% point trail (the two option lanes
+# have no entry price/side at all — they are priced per leg).
+CRYPTO_OWN_TRAIL = frozenset({"ak_roxx_pro", "btc_daily_straddle", "btc_us_skip_strangle"})
 COMMODITY_RULE_KEYS = (
     "ATR_K_INITIAL_STOP",
     "ATR_K_TRAIL_ACTIVATE",

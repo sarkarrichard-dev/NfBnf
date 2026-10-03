@@ -280,3 +280,20 @@ trades 3 of its 6 symbols) rather than something to decide unilaterally —
 flagged to Richard rather than shipped. Kept as research tooling
 (`crypto/strategies/rsi_adx_trend.py`, the new `rsi`/`adx` indicator helpers,
 and the `rsi_adx_trend` entry in `crypto/backtest.py`) either way.
+
+## BTC US-skip short strangle (video logged 2026-09-29) — 2026-10-03
+
+Rules as in the video: skip 18:00–22:30 IST, enter ~22:45 IST, sell call and
+put 1.8× the nearest expiry's ATM straddle price away on the **second-nearest**
+expiry (~40h), per-leg stop at 2× that leg's premium, no take-profit, close
+~2 min before settlement.
+
+Backtest (Black-Scholes over realized vol — no historical BTC option chain
+exists, so relative only): 618 nights, 16.8% win, **net −$1,610**. Both the
+premium proxy (underprices real premiums) and the fee convention (~5× the
+video's 0.01%) work against it; at the video's fee it is about −$516 — still
+negative, but inconclusive. Hence a forward paper lane, not a verdict.
+
+Status: `crypto/btc_strangle.py`, paper only, off by default
+(`CRYPTO_BTC_STRANGLE_ENABLED`). Judge it on the per-(strategy, instrument)
+scorecard after 30+ nights.

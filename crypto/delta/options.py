@@ -102,6 +102,35 @@ def nearest_expiry_atm_straddle(
     return atm_call, atm_put
 
 
+def upcoming_settlements(
+    client: DeltaClient | None = None, *, now: datetime | None = None
+) -> list[datetime]:
+    """Every distinct not-yet-settled BTC option expiry, soonest first."""
+    c = client or DeltaClient()
+    now = now or datetime.now(timezone.utc)
+    return sorted(
+        {leg.settlement for leg in map(_to_leg, _live_products(c)) if leg.settlement > now}
+    )
+
+
+def leg_on_expiry(
+    client: DeltaClient | None,
+    settlement: datetime,
+    *,
+    is_call: bool,
+    target_strike: float,
+) -> OptionLeg | None:
+    """The listed call/put on exactly this expiry whose strike is closest to
+    ``target_strike`` (the OTM strangle legs and the ATM range legs both use this)."""
+    c = client or DeltaClient()
+    pool = [
+        leg
+        for leg in map(_to_leg, _live_products(c))
+        if leg.settlement == settlement and leg.is_call == is_call
+    ]
+    return min(pool, key=lambda leg: abs(leg.strike - target_strike)) if pool else None
+
+
 if __name__ == "__main__":  # self-check — no network, fakes _live_products
     _now = datetime(2026, 9, 29, 12, 0, tzinfo=timezone.utc)
     fake = [
@@ -170,4 +199,14 @@ if __name__ == "__main__":  # self-check — no network, fakes _live_products
         now=datetime(2026, 10, 2, tzinfo=timezone.utc),
     )
     assert none_left is None  # every fake expiry is in the past
+
+    c0 = DeltaClient.__new__(DeltaClient)
+    d30 = datetime(2026, 9, 30, 12, 0, tzinfo=timezone.utc)
+    d01 = datetime(2026, 10, 1, 12, 0, tzinfo=timezone.utc)
+    # settled and non-BTC expiries drop out; distinct expiries, soonest first
+    assert upcoming_settlements(c0, now=_now) == [d30, d01]
+    # closest listed strike to the target, on exactly that expiry and side
+    assert leg_on_expiry(c0, d30, is_call=True, target_strike=91500.0).strike == 90000.0
+    assert leg_on_expiry(c0, d01, is_call=True, target_strike=91500.0).strike == 95000.0
+    assert leg_on_expiry(c0, d01, is_call=False, target_strike=91500.0) is None  # no put listed
     print("crypto.delta.options self-check ok")

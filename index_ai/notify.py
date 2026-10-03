@@ -426,6 +426,31 @@ def crypto_straddle_closed(row: dict[str, Any]) -> None:
     )
 
 
+def crypto_strangle_opened(pos: dict[str, Any]) -> None:
+    """Two option legs sold at different strikes (a strangle, not a straddle)."""
+    key = f"c-entry:{pos.get('asset')}:btc_us_skip_strangle:{pos.get('entry_time')}"
+    send(
+        f"{_GREEN} <b>CRYPTO ENTRY</b>{_tag('paper')} — "
+        f"{pos.get('asset')} · Strangle\n"
+        f"Sold {pos.get('put_strike')} put + {pos.get('call_strike')} call, "
+        f"{pos.get('size')} contract(s), credit {_usd(pos.get('total_credit'))}",
+        key=key,
+    )
+
+
+def crypto_strangle_closed(row: dict[str, Any]) -> None:
+    p = _f(row.get("pnl_usd"))
+    mark = _GREEN if p > 0 else _RED if p < 0 else _WHITE
+    sign = "+" if p >= 0 else "−"
+    send(
+        f"{mark} <b>CRYPTO EXIT</b>{_tag('paper')} — "
+        f"{row.get('asset')} · Strangle\n"
+        f"{sign}{_usd(abs(p))} ({sign}{_inr(row.get('pnl_inr'))})\n"
+        f"{row.get('exit_reason') or 'closed'}",
+        key=f"c-exit:{row.get('exit_id')}",
+    )
+
+
 # back-compat alias — crypto lanes historically called notify.alert for crypto too
 crypto_alert = alert
 
