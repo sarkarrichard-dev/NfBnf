@@ -205,12 +205,21 @@ CANDIDATES: dict[str, tuple[str, Direction, str]] = {
         "live_buy_lane, but no buying against the CPR day direction or on a sideways CPR day, "
         "no buying into a nearby OI wall, and 3 confirmed closes for a breakout",
     ),
+    # Stop-width test (2026-10-04): on the 27 live buys, a 1.5-2x wider index
+    # trail beat today's on BANKNIFTY/SENSEX (n=9/4, below the 40-trade bar) and
+    # lost on NIFTY. Scalping is still the intent, so this is a comparison only.
+    "live_buy_lane_wide": (
+        "buy",
+        _live_buy,
+        "live_buy_lane with the index trail 1.5x wider -- tests whether the scalp stop is too tight",
+    ),
 }
+TRAIL_MULT = {"live_buy_lane_wide": 1.5}
 
 # Evaluated only when explicitly requested via run(..., names=...) -- not by
 # the dashboard's GET /api/strategy-lab, which always calls run() with no
 # names and only ever exercises the candidates below.
-ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned"})
+ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide"})
 
 
 @dataclass
@@ -526,6 +535,7 @@ def run_session(
     trail_dist = (BUY_TRAIL_POINTS if lane == "buy" else SELL_TRAIL_POINTS).get(
         instrument.upper(), 25.0 if lane == "buy" else 40.0
     )
+    trail_dist *= TRAIL_MULT.get(name, 1.0)
     trades: list[dict[str, Any]] = []
     pos: _Pos | None = None
     for i in range(1, len(snaps)):
