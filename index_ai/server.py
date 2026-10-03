@@ -236,6 +236,19 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                             )
             except Exception:
                 _clog.warning("btc_straddle loop error", exc_info=True)
+            try:
+                from crypto import btc_strangle
+
+                if btc_strangle.enabled():
+                    events = await asyncio.to_thread(btc_strangle.scan_btc_strangle_paper)
+                    for e in events:
+                        if e.get("event") not in ("none", "hold", "wait"):
+                            _clog.info(
+                                "btc_strangle | %s",
+                                " · ".join(f"{k}={v}" for k, v in e.items()),
+                            )
+            except Exception:
+                _clog.warning("btc_strangle loop error", exc_info=True)
             await asyncio.sleep(60)
 
     crypto_task = asyncio.create_task(_crypto_paper_loop())

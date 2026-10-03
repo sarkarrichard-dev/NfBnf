@@ -171,6 +171,19 @@ class CryptoSettings:
     btc_straddle_size_btc: float
     btc_straddle_tp_fraction: float  # close at this fraction of total credit collected
     btc_straddle_sl_fraction: float  # close at this fraction of total credit lost
+    # BTC "US-session-skip" short strangle (second video, logged 2026-09-29;
+    # crypto/btc_strangle.py). Enter after the 18:00-22:30 IST US-open window,
+    # sell the call and put ``range_mult`` x the ATM straddle price away on the
+    # SECOND-nearest expiry, each leg stopped on its own at ``sl_mult`` x its
+    # own entry premium, no take-profit, exit just before that expiry. Paper
+    # only and off by default, like the straddle.
+    btc_strangle_enabled: bool
+    btc_strangle_entry_start: str  # IST "HH:MM" — a new strangle only inside this window
+    btc_strangle_entry_end: str
+    btc_strangle_size_btc: float
+    btc_strangle_range_mult: float
+    btc_strangle_sl_mult: float
+    btc_strangle_exit_minutes_before: float  # close leftover legs this long before settlement
 
     @property
     def credentials_ready(self) -> bool:
@@ -241,6 +254,13 @@ def crypto_settings() -> CryptoSettings:
         btc_straddle_size_btc=max(0.001, _f("CRYPTO_BTC_STRADDLE_SIZE_BTC", 0.01)),
         btc_straddle_tp_fraction=min(1.0, max(0.01, _f("CRYPTO_BTC_STRADDLE_TP_FRACTION", 0.5))),
         btc_straddle_sl_fraction=max(0.01, _f("CRYPTO_BTC_STRADDLE_SL_FRACTION", 1.0)),
+        btc_strangle_enabled=_b("CRYPTO_BTC_STRANGLE_ENABLED", False),
+        btc_strangle_entry_start=os.getenv("CRYPTO_BTC_STRANGLE_ENTRY_START", "22:45").strip(),
+        btc_strangle_entry_end=os.getenv("CRYPTO_BTC_STRANGLE_ENTRY_END", "23:30").strip(),
+        btc_strangle_size_btc=max(0.001, _f("CRYPTO_BTC_STRANGLE_SIZE_BTC", 0.01)),
+        btc_strangle_range_mult=max(0.5, _f("CRYPTO_BTC_STRANGLE_RANGE_MULT", 1.8)),
+        btc_strangle_sl_mult=max(1.05, _f("CRYPTO_BTC_STRANGLE_SL_MULT", 2.0)),
+        btc_strangle_exit_minutes_before=max(0.0, _f("CRYPTO_BTC_STRANGLE_EXIT_MIN_BEFORE", 2.0)),
     )
 
 
@@ -285,6 +305,13 @@ CRYPTO_ENV_KEYS = (
     "CRYPTO_BTC_STRADDLE_SIZE_BTC",
     "CRYPTO_BTC_STRADDLE_TP_FRACTION",
     "CRYPTO_BTC_STRADDLE_SL_FRACTION",
+    "CRYPTO_BTC_STRANGLE_ENABLED",
+    "CRYPTO_BTC_STRANGLE_ENTRY_START",
+    "CRYPTO_BTC_STRANGLE_ENTRY_END",
+    "CRYPTO_BTC_STRANGLE_SIZE_BTC",
+    "CRYPTO_BTC_STRANGLE_RANGE_MULT",
+    "CRYPTO_BTC_STRANGLE_SL_MULT",
+    "CRYPTO_BTC_STRANGLE_EXIT_MIN_BEFORE",
 )
 
 
@@ -298,6 +325,8 @@ if __name__ == "__main__":  # self-check
     assert s.btc_straddle_size_btc > 0
     assert 0 < s.btc_straddle_tp_fraction <= 1.0
     assert s.btc_straddle_sl_fraction > 0
+    assert s.btc_strangle_size_btc > 0 and s.btc_strangle_range_mult > 0
+    assert s.btc_strangle_sl_mult > 1.0  # a stop at or below the entry premium would fire at once
     assert s.stop_pnl_pct > 0 and s.tp_trigger_pnl_pct > 0
     assert s.base_url.startswith("https://")
     assert not s.base_url.endswith("/")
