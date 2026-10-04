@@ -101,14 +101,14 @@ def validate_action_matches_option(action: str, option: dict[str, Any]) -> Safet
     legs = list(option.get("legs") or [])
 
     if act == "SELL_IRON_CONDOR":
-        if structure != "IRON_CONDOR" or len(legs) != 4:
-            return SafetyCheck(
-                False, "Iron condor action requires 4 legs on option.", "structure_mismatch"
-            )
-        sells = [l for l in legs if str(l.get("transaction_type")).upper() == "SELL"]
-        if len(sells) != 2:
-            return SafetyCheck(False, "Iron condor must have two short legs.", "structure_mismatch")
-        return SafetyCheck(True, "ok", "ok")
+        # Richard, 2026-10-04: India is directional setups only -- straddles,
+        # strangles and condors live in crypto, never here. The signal layer
+        # already never emits one; this stops any other path placing it.
+        return SafetyCheck(
+            False,
+            "Range selling (iron condor) is not allowed on India -- directional setups only.",
+            "non_directional",
+        )
 
     if act == "SELL_BULL_PUT_SPREAD":
         if structure != "BULL_PUT_SPREAD" or len(legs) != 2:
