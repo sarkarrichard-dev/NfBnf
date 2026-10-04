@@ -95,18 +95,48 @@ def _credit(pos: dict[str, Any]) -> float:
     return (float(pos["call_entry"]) + float(pos["put_entry"])) * _btc_qty(pos)
 
 
+def legs_view(pos: dict[str, Any], marks: dict[str, float | None]) -> list[dict[str, Any]]:
+    """Both option legs for the dashboard, like the Indian-market positions show
+    them: symbol, strike, premium sold, price now (or the stop fill), gross P&L.
+    ``marks`` is the live price per leg; a leg that already exited (strangle
+    per-leg stops) shows its exit fill and ``status`` 'stopped'/'closed'."""
+    out = []
+    for leg in ("call", "put"):
+        entry = float(pos[f"{leg}_entry"])
+        exit_px = pos.get(f"{leg}_exit")
+        px = float(exit_px) if exit_px is not None else marks.get(leg)
+        out.append(
+            {
+                "leg": leg,
+                "symbol": pos[f"{leg}_symbol"],
+                "strike": pos.get(f"{leg}_strike", pos.get("strike")),
+                "entry": entry,
+                "mark": None if px is None else round(px, 2),
+                "pnl_usd": None if px is None else round((entry - px) * _btc_qty(pos), 2),
+                "status": "open"
+                if exit_px is None
+                else ("stopped" if pos.get(f"{leg}_exit_reason") == "stop_loss" else "closed"),
+            }
+        )
+    return out
+
+
 def unrealized(pos: dict[str, Any], client: DeltaClient) -> dict[str, Any]:
     """Live mark-to-market for one open straddle, in the same shape the
     dashboard's positions endpoint expects (mark/unrealized_usd/...). None
     for a field it can't compute right now (a dead quote), never a fake 0."""
     call_mark = _leg_price(pos["call_symbol"], client)
     put_mark = _leg_price(pos["put_symbol"], client)
+    legs = legs_view(pos, {"call": call_mark, "put": put_mark})
+    entry_price = round(float(pos["call_entry"]) + float(pos["put_entry"]), 2)
     if call_mark is None or put_mark is None:
         return {
             "mark": None,
             "unrealized_usd": None,
             "unrealized_inr": None,
             "unrealized_pct": None,
+            "entry_price": entry_price,
+            "legs": legs,
         }
     size = pos["size"]
     debit_now = (call_mark + put_mark) * _btc_qty(pos)
@@ -122,6 +152,8 @@ def unrealized(pos: dict[str, Any], client: DeltaClient) -> dict[str, Any]:
         "unrealized_pct": round(upnl / credit * 100.0, 2) if credit else None,
         "unrealized_gross_usd": round(gross, 2),
         "accrued_cost_usd": round(cost, 2),
+        "entry_price": entry_price,
+        "legs": legs,
     }
 
 

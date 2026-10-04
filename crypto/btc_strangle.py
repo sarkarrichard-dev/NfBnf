@@ -39,7 +39,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from crypto import journal
-from crypto.btc_straddle import _already_journalled, _fx_rate, _leg_price
+from crypto.btc_straddle import _already_journalled, _fx_rate, _leg_price, legs_view
 from crypto.charges import fee_usd
 from crypto.config import crypto_settings
 from crypto.delta import options as delta_options
@@ -85,18 +85,24 @@ def unrealized(pos: dict[str, Any], client: DeltaClient) -> dict[str, Any]:
     endpoint expects. A leg already stopped is priced at its stop fill, the
     other at its live mark; a dead quote gives None, never a fake 0."""
     debit_per_btc = 0.0
+    live: dict[str, float | None] = {}
     for leg in _LEGS:
         px = pos.get(f"{leg}_exit")
         if px is None:
-            px = _leg_price(pos[f"{leg}_symbol"], client)
-        if px is None:
-            return {
-                "mark": None,
-                "unrealized_usd": None,
-                "unrealized_inr": None,
-                "unrealized_pct": None,
-            }
-        debit_per_btc += float(px)
+            px = live[leg] = _leg_price(pos[f"{leg}_symbol"], client)
+        if px is not None:
+            debit_per_btc += float(px)
+    legs = legs_view(pos, live)
+    entry_price = round(float(pos["call_entry"]) + float(pos["put_entry"]), 2)
+    if any(leg["mark"] is None for leg in legs):
+        return {
+            "mark": None,
+            "unrealized_usd": None,
+            "unrealized_inr": None,
+            "unrealized_pct": None,
+            "entry_price": entry_price,
+            "legs": legs,
+        }
     credit = _credit(pos)
     gross = credit - debit_per_btc * _btc_qty(pos)
     cost = _fees(pos)
@@ -108,6 +114,8 @@ def unrealized(pos: dict[str, Any], client: DeltaClient) -> dict[str, Any]:
         "unrealized_pct": round(upnl / credit * 100.0, 2) if credit else None,
         "unrealized_gross_usd": round(gross, 2),
         "accrued_cost_usd": round(cost, 2),
+        "entry_price": entry_price,
+        "legs": legs,
     }
 
 
