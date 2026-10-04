@@ -210,3 +210,8 @@ def test_full_plan_validation_passes_clean_credit(monkeypatch) -> None:
         min_confidence=0.58,
     )
     assert check.ok, check.reason
+
+
+def test_iron_condor_is_never_allowed_on_india() -> None:
+    check = validate_action_matches_option("SELL_IRON_CONDOR", {"structure": "IRON_CONDOR", "legs": [{}] * 4})
+    assert not check.ok and check.code == "non_directional"
