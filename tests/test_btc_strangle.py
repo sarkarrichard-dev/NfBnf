@@ -124,3 +124,54 @@ def test_stale_mark_close_is_flagged(monkeypatch):
     _marks(monkeypatch, None, None)
     close = bs._manage_position(pos, None, datetime.fromisoformat(pos["exit_deadline"]))
     assert bs._build_exit_row(pos, close)["exit_estimated"] is True
+
+
+class _Leg:
+    def __init__(self, symbol, strike):
+        self.symbol, self.strike, self.contract_value = symbol, strike, 0.001
+
+
+def _entry_world(monkeypatch, call_strike, put_strike):
+    """Spot 85,000; nearest-expiry ATM straddle costs 1,000 -> target distance 1,800."""
+    monkeypatch.setenv("CRYPTO_BTC_STRANGLE_ENABLED", "true")
+    s = bs.crypto_settings()
+    near, target = NOW + timedelta(hours=10), NOW + timedelta(days=1, hours=10)
+    monkeypatch.setattr(bs.delta_options, "upcoming_settlements", lambda c, now: [near, target])
+
+    def leg(client, settlement, *, is_call, target_strike):
+        if settlement == near:
+            return _Leg("C-NEAR" if is_call else "P-NEAR", 85000.0)
+        return _Leg("C-FAR", call_strike) if is_call else _Leg("P-FAR", put_strike)
+
+    monkeypatch.setattr(bs.delta_options, "leg_on_expiry", leg)
+    monkeypatch.setattr(
+        bs, "_leg_price", lambda sym, c: {"BTCUSD": 85000.0, "C-NEAR": 500.0, "P-NEAR": 500.0}.get(sym, 120.0)
+    )
+    return s
+
+
+def test_entry_sells_the_second_expiry_at_1_8x_the_straddle(monkeypatch):
+    s = _entry_world(monkeypatch, 86800.0, 83200.0)
+    got = bs._try_entry(s, None, NOW)["position"]
+    assert (got["call_symbol"], got["put_symbol"]) == ("C-FAR", "P-FAR")
+    assert got["range_usd"] == 1000.0 and got["settlement"].startswith("2026-10-05")
+
+
+def test_entry_refuses_strikes_far_from_the_target(monkeypatch):
+    s = _entry_world(monkeypatch, 90000.0, 83200.0)  # call 3,200 away from the 86,800 target
+    out = bs._try_entry(s, None, NOW)
+    assert out["event"]["event"] == "wait" and "too far" in out["event"]["reason"]
+
+
+def test_scan_skips_entry_outside_the_window_and_once_per_night(monkeypatch):
+    state: dict = {}
+    monkeypatch.setattr(bs.journal, "load_state", lambda: state)
+    monkeypatch.setattr(bs.journal, "save_state", lambda st: None)
+    s = _entry_world(monkeypatch, 86800.0, 83200.0)
+    ist = bs.IST
+    noon = datetime(2026, 10, 3, 12, 0, tzinfo=ist)
+    assert bs._scan(s, None, now=noon)[0]["reason"].startswith("outside entry window")
+    night = datetime(2026, 10, 3, 23, 0, tzinfo=ist)  # inside 22:45-23:30 IST
+    monkeypatch.setattr(bs.notify, "crypto_strangle_opened", lambda p: None)
+    assert bs._scan(s, None, now=night)[0]["event"] == "enter"
+    assert bs._scan(s, None, now=night + timedelta(minutes=5))[-1]["reason"] == "already entered today"

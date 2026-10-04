@@ -52,6 +52,7 @@ logger = logging.getLogger(__name__)
 STRATEGY = "btc_us_skip_strangle"
 ASSET = "BTCUSD"
 _LEGS = ("call", "put")
+_STRIKE_TOLERANCE = 0.25  # of the target distance; nearest listed strike must be this close
 
 
 def enabled() -> bool:
@@ -306,6 +307,12 @@ def _try_entry(s, client: DeltaClient, now: datetime) -> dict[str, Any]:
     put = delta_options.leg_on_expiry(client, target, is_call=False, target_strike=spot - distance)
     if not call or not put or not (call.strike > spot > put.strike):
         return _wait("no listed strikes that far out on the second expiry")
+    # the nearest listed strike can sit far from the target on a sparse ladder --
+    # that would be a different trade from the video's 1.8x-range strangle
+    if max(abs(call.strike - (spot + distance)), abs(put.strike - (spot - distance))) > (
+        _STRIKE_TOLERANCE * distance
+    ):
+        return _wait("listed strikes too far from the 1.8x-range target on the second expiry")
     call_px, put_px = _leg_price(call.symbol, client), _leg_price(put.symbol, client)
     if not call_px or not put_px:
         return _wait("no live quote for the strangle legs")
