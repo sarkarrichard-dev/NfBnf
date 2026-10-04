@@ -318,6 +318,13 @@ def _open_counts(state: dict[str, Any]) -> dict[str, int]:
     return out
 
 
+def _is_coin_slot(key: str) -> bool:
+    """A "strategy:COIN" perp slot. The strangle's slots are "strategy:BTCUSD:<day>"
+    (several overlap), managed by crypto/btc_strangle.py -- reading their tail as a
+    coin name made the removed-coin prune try to close them as perp positions."""
+    return ":" in key and not key.startswith("btc_us_skip_strangle:")
+
+
 def _open_counts_by_coin(state: dict[str, Any]) -> dict[str, int]:
     """Open positions per COIN, across every strategy -- the other axis from
     _open_counts. Nothing previously stopped several strategies all picking
@@ -325,7 +332,7 @@ def _open_counts_by_coin(state: dict[str, Any]) -> dict[str, int]:
     ADA, 2026-09-28); max_open_per_coin caps this."""
     out: dict[str, int] = defaultdict(int)
     for k, v in state.items():
-        if ":" in k and isinstance(v, dict) and v.get("position"):
+        if _is_coin_slot(k) and isinstance(v, dict) and v.get("position"):
             out[k.split(":", 1)[1]] += 1
     return out
 
@@ -1207,7 +1214,7 @@ def _prune_removed_coins(st, s, client, fx, now_utc, events) -> None:
     stale = [
         k
         for k in list(st)
-        if ":" in k and k.split(":", 1)[1] not in _symbols_for(k.split(":", 1)[0], s)
+        if _is_coin_slot(k) and k.split(":", 1)[1] not in _symbols_for(k.split(":", 1)[0], s)
     ]
     for key in stale:
         pos = (st.get(key) or {}).get("position") or {}

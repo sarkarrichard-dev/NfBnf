@@ -44,7 +44,7 @@ from crypto.charges import fee_usd
 from crypto.config import crypto_settings
 from crypto.delta import options as delta_options
 from crypto.delta.client import DeltaClient
-from crypto.session import in_ny_window
+from crypto.session import IST, in_ny_window
 from index_ai import notify
 
 logger = logging.getLogger(__name__)
@@ -122,7 +122,10 @@ def unrealized(pos: dict[str, Any], client: DeltaClient) -> dict[str, Any]:
 def scan_btc_strangle_paper(client: DeltaClient | None = None) -> list[dict[str, Any]]:
     """Called on the same ~60s cadence as the other crypto scans. Never raises."""
     s = crypto_settings()
-    if not s.btc_strangle_enabled:
+    # switched off = no NEW entries, but open strangles keep their stops/deadline
+    if not s.btc_strangle_enabled and not any(
+        k.startswith(f"{STRATEGY}:") for k in journal.load_state()
+    ):
         return []
     own = client is None
     client = client or DeltaClient(s)
@@ -144,7 +147,7 @@ def _scan(s, client: DeltaClient, *, now: datetime) -> list[dict[str, Any]]:
     st = journal.load_state()
     events: list[dict[str, Any]] = []
     dirty = False
-    today = now.date().isoformat()
+    today = now.astimezone(IST).date().isoformat()  # the window is IST, so is the night
 
     for key in [k for k in st if k.startswith(f"{STRATEGY}:")]:
         slot = dict(st.get(key) or {})
@@ -154,7 +157,11 @@ def _scan(s, client: DeltaClient, *, now: datetime) -> list[dict[str, Any]]:
                 st.pop(key, None)
                 dirty = True
             continue
-        close = _manage_position(pos, client, now)  # mutates pos (marks, leg stops)
+        try:
+            close = _manage_position(pos, client, now)  # mutates pos (marks, leg stops)
+        except Exception:
+            logger.warning("btc_strangle: managing %s failed", key, exc_info=True)
+            continue  # one bad position must not block the others
         slot["position"] = pos if close is None else None
         st[key] = slot
         if close is None:
@@ -177,8 +184,13 @@ def _scan(s, client: DeltaClient, *, now: datetime) -> list[dict[str, Any]]:
             }
         )
 
+    if dirty:  # persist leg stops before any entry attempt that could raise
+        journal.save_state(st)
+        dirty = False
     entered = False
-    if not in_ny_window(s.btc_strangle_entry_start, s.btc_strangle_entry_end, now):
+    if not s.btc_strangle_enabled:
+        pass
+    elif not in_ny_window(s.btc_strangle_entry_start, s.btc_strangle_entry_end, now):
         events.append(
             {
                 "strategy": STRATEGY,
@@ -198,7 +210,11 @@ def _scan(s, client: DeltaClient, *, now: datetime) -> list[dict[str, Any]]:
             }
         )
     else:
-        entry = _try_entry(s, client, now)
+        try:
+            entry = _try_entry(s, client, now)
+        except Exception as exc:
+            logger.warning("btc_strangle: entry failed", exc_info=True)
+            entry = _wait(f"entry error: {exc}")
         events.append(entry["event"])
         if entry.get("position") is not None:
             st[_key(today)] = {"position": entry["position"]}
@@ -239,6 +255,7 @@ def _manage_position(
                 pos[f"{leg}_exit"] = (
                     marks[leg] if marks[leg] is not None else pos[f"last_{leg}_mark"]
                 )
+                pos[f"{leg}_exit_estimated"] = marks[leg] is None
                 pos[f"{leg}_exit_reason"] = reason
                 pos[f"{leg}_exit_time"] = now.isoformat()
 
@@ -318,7 +335,7 @@ def _try_entry(s, client: DeltaClient, now: datetime) -> dict[str, Any]:
         "opened_at": now.isoformat(),
         "settlement": target.isoformat(),
         "exit_deadline": deadline.isoformat(),
-        "day": now.date().isoformat(),
+        "day": now.astimezone(IST).date().isoformat(),
         "entry_spot": spot,
         "contract_value": call.contract_value,
     }
@@ -374,5 +391,6 @@ def _build_exit_row(pos: dict[str, Any], close: dict[str, Any]) -> dict[str, Any
         "pnl_inr": round(pnl * fx, 2),
         "fx_usdinr": round(fx, 4),
         "exit_reason": close["reason"],
+        "exit_estimated": bool(pos.get("call_exit_estimated") or pos.get("put_exit_estimated")),
         "exit_id": f"{STRATEGY}:{ASSET}:{pos['entry_time']}:{pos['opened_at']}",
     }

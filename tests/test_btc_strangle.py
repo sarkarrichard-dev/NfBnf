@@ -97,3 +97,30 @@ def test_open_position_shows_both_legs_with_stop_status(monkeypatch):
     assert (call["status"], call["mark"], call["pnl_usd"]) == ("stopped", 400.0, -2.0)
     assert (put["status"], put["mark"], put["pnl_usd"]) == ("open", 120.0, 0.3)
     assert info["entry_price"] == 350.0
+
+
+def test_open_strangle_is_not_pruned_as_a_removed_coin(monkeypatch):
+    """CR-01: key 'btc_us_skip_strangle:BTCUSD:<day>' read as coin 'BTCUSD:<day>' made
+    the perp scan close it as a removed coin and crash on the missing 'entry_price'."""
+    from crypto import journal, lanes
+    from crypto.config import crypto_settings
+
+    st = {"btc_us_skip_strangle:BTCUSD:2026-10-03": {"position": _pos()}}
+    monkeypatch.setattr(journal, "save_state", lambda s: None)
+    lanes._prune_removed_coins(st, crypto_settings(), None, 83.0, NOW, [])
+    assert st["btc_us_skip_strangle:BTCUSD:2026-10-03"]["position"]
+    assert lanes._open_counts_by_coin(st) == {}
+
+
+def test_malformed_entry_window_falls_back_to_the_lane_default(monkeypatch):
+    from crypto.config import crypto_settings
+
+    monkeypatch.setenv("CRYPTO_BTC_STRANGLE_ENTRY_START", "22.45")
+    assert crypto_settings().btc_strangle_entry_start == "22:45"
+
+
+def test_stale_mark_close_is_flagged(monkeypatch):
+    pos = _pos(last_call_mark=40.0, last_put_mark=30.0)
+    _marks(monkeypatch, None, None)
+    close = bs._manage_position(pos, None, datetime.fromisoformat(pos["exit_deadline"]))
+    assert bs._build_exit_row(pos, close)["exit_estimated"] is True
