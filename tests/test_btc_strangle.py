@@ -88,3 +88,12 @@ def test_unrealized_prices_a_stopped_leg_at_its_stop(monkeypatch):
 def test_unrealized_none_when_quote_dead(monkeypatch):
     _marks(monkeypatch, None, 100.0)
     assert bs.unrealized(_pos(), None)["unrealized_usd"] is None
+
+
+def test_open_position_shows_both_legs_with_stop_status(monkeypatch):
+    _marks(monkeypatch, 100.0, 120.0)
+    info = bs.unrealized(_pos(call_exit=400.0, call_exit_reason="stop_loss"), None)
+    call, put = info["legs"]
+    assert (call["status"], call["mark"], call["pnl_usd"]) == ("stopped", 400.0, -2.0)
+    assert (put["status"], put["mark"], put["pnl_usd"]) == ("open", 120.0, 0.3)
+    assert info["entry_price"] == 350.0

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
@@ -88,7 +88,17 @@ type LotRow = {
   note?: string
 }
 type Lots = { margin_per_position_usd: number; table: LotRow[] }
+type OptLeg = {
+  leg: 'call' | 'put'
+  symbol: string
+  strike: number | null
+  entry: number
+  mark: number | null
+  pnl_usd: number | null
+  status: 'open' | 'stopped' | 'closed'
+}
 type PaperPos = {
+  legs?: OptLeg[]
   key: string
   asset: string
   strategy: string
@@ -368,9 +378,12 @@ export function CryptoPanel() {
               </thead>
               <tbody className="font-mono">
                 {positions.data.paper.map((p) => (
+                  <Fragment key={p.key}>
                   <tr
-                    key={p.key}
-                    className="border-b border-slate-800/60 text-slate-200 [&>td]:px-3 [&>td]:py-2"
+                    className={cn(
+                      'text-slate-200 [&>td]:px-3 [&>td]:py-2',
+                      p.legs?.length ? '' : 'border-b border-slate-800/60',
+                    )}
                   >
                     <td>{p.asset}</td>
                     <td className="text-slate-400">{p.strategy}</td>
@@ -393,7 +406,7 @@ export function CryptoPanel() {
                       ) : null}
                     </td>
                     <td className="text-slate-400 tabular-nums">
-                      ${num(p.margin_total_usd)} · {num(p.leverage, 0)}x
+                      {p.legs?.length ? 'short options' : `$${num(p.margin_total_usd)} · ${num(p.leverage, 0)}x`}
                     </td>
                     <td>
                       <button
@@ -409,6 +422,38 @@ export function CryptoPanel() {
                       </button>
                     </td>
                   </tr>
+                  {p.legs?.map((l, i) => (
+                    <tr
+                      key={l.leg}
+                      className={cn(
+                        'text-[11px] text-slate-400 [&>td]:px-3 [&>td]:py-1',
+                        i === p.legs!.length - 1 && 'border-b border-slate-800/60',
+                      )}
+                    >
+                      <td colSpan={2} className="pl-6">
+                        <span className={l.leg === 'call' ? 'text-[var(--up)]' : 'text-[var(--down)]'}>
+                          {l.leg === 'call' ? 'CALL' : 'PUT'}
+                        </span>{' '}
+                        {l.symbol}
+                      </td>
+                      <td>sold</td>
+                      <td className="tabular-nums">{p.size}</td>
+                      <td className="tabular-nums">
+                        ${num(l.entry)} → {l.mark != null ? `$${num(l.mark)}` : '—'}
+                      </td>
+                      <td className={cn('tabular-nums', pnlCls(l.pnl_usd))}>{usd(l.pnl_usd)}</td>
+                      <td colSpan={2}>
+                        {l.status === 'stopped' ? (
+                          <span className="text-[var(--down)]">stopped out</span>
+                        ) : l.status === 'closed' ? (
+                          'closed'
+                        ) : (
+                          'open'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
