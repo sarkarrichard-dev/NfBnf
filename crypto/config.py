@@ -9,6 +9,7 @@ own section with its own broker.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 from crypto._util import env_float as _f
@@ -195,6 +196,13 @@ class CryptoSettings:
         return self.trading_mode.upper() == "LIVE" and self.live_armed and self.credentials_ready
 
 
+def _hhmm_or(name: str, default: str) -> str:
+    """A malformed HH:MM must fall back to THIS lane's default -- the generic window
+    parser's own fallback is the US-open stretch the strangle exists to skip."""
+    v = os.getenv(name, default).strip()
+    return v if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v) else default
+
+
 def crypto_settings() -> CryptoSettings:
     """Fresh read every call (like ``index_ai.config.settings``) so a saved key
     takes effect without a restart."""
@@ -255,8 +263,8 @@ def crypto_settings() -> CryptoSettings:
         btc_straddle_tp_fraction=min(1.0, max(0.01, _f("CRYPTO_BTC_STRADDLE_TP_FRACTION", 0.5))),
         btc_straddle_sl_fraction=max(0.01, _f("CRYPTO_BTC_STRADDLE_SL_FRACTION", 1.0)),
         btc_strangle_enabled=_b("CRYPTO_BTC_STRANGLE_ENABLED", False),
-        btc_strangle_entry_start=os.getenv("CRYPTO_BTC_STRANGLE_ENTRY_START", "22:45").strip(),
-        btc_strangle_entry_end=os.getenv("CRYPTO_BTC_STRANGLE_ENTRY_END", "23:30").strip(),
+        btc_strangle_entry_start=_hhmm_or("CRYPTO_BTC_STRANGLE_ENTRY_START", "22:45"),
+        btc_strangle_entry_end=_hhmm_or("CRYPTO_BTC_STRANGLE_ENTRY_END", "23:30"),
         btc_strangle_size_btc=max(0.001, _f("CRYPTO_BTC_STRANGLE_SIZE_BTC", 0.01)),
         btc_strangle_range_mult=max(0.5, _f("CRYPTO_BTC_STRANGLE_RANGE_MULT", 1.8)),
         btc_strangle_sl_mult=max(1.05, _f("CRYPTO_BTC_STRANGLE_SL_MULT", 2.0)),
