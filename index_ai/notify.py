@@ -438,6 +438,19 @@ def crypto_strangle_opened(pos: dict[str, Any]) -> None:
     )
 
 
+def crypto_strangle_leg_stopped(pos: dict[str, Any], leg: str, loss_usd: float) -> None:
+    """One side of an open strangle hit its own 2x stop; the other side stays open."""
+    other = "put" if leg == "call" else "call"
+    send(
+        f"{_RED} <b>CRYPTO STOP</b>{_tag('paper')} — "
+        f"{pos.get('asset')} · Strangle {leg} leg\n"
+        f"{pos.get(f'{leg}_strike')} {leg} stopped at {_usd(pos.get(f'{leg}_exit'))}/BTC "
+        f"(sold {_usd(pos.get(f'{leg}_entry'))}), −{_usd(abs(loss_usd))}\n"
+        f"The {pos.get(f'{other}_strike')} {other} stays open",
+        key=f"c-stop:{pos.get('entry_time')}:{leg}",
+    )
+
+
 def crypto_strangle_closed(row: dict[str, Any]) -> None:
     p = _f(row.get("pnl_usd"))
     mark = _GREEN if p > 0 else _RED if p < 0 else _WHITE

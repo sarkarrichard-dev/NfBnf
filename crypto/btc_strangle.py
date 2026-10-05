@@ -158,6 +158,7 @@ def _scan(s, client: DeltaClient, *, now: datetime) -> list[dict[str, Any]]:
                 st.pop(key, None)
                 dirty = True
             continue
+        had_exit = {leg: pos.get(f"{leg}_exit") is not None for leg in _LEGS}
         try:
             close = _manage_position(pos, client, now)  # mutates pos (marks, leg stops)
         except Exception:
@@ -165,6 +166,13 @@ def _scan(s, client: DeltaClient, *, now: datetime) -> list[dict[str, Any]]:
             continue  # one bad position must not block the others
         slot["position"] = pos if close is None else None
         st[key] = slot
+        for leg in _LEGS:  # a leg that just hit its own stop (the other stays open)
+            if not had_exit[leg] and pos.get(f"{leg}_exit_reason") == "stop_loss":
+                loss = (float(pos[f"{leg}_exit"]) - float(pos[f"{leg}_entry"])) * _btc_qty(pos)
+                logger.info("btc_strangle leg stopped | %s %s loss=$%.2f", key, leg, -loss)
+                events.append({"strategy": STRATEGY, "asset": ASSET, "event": "leg_stop", "leg": leg, "loss_usd": round(-loss, 2)})
+                journal.save_state(st)  # persist the stop before alerting about it
+                notify.crypto_strangle_leg_stopped(pos, leg, loss)
         if close is None:
             dirty = True
             events.append({"strategy": STRATEGY, "asset": ASSET, "event": "hold", "key": key})

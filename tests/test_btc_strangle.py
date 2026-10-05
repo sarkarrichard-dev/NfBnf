@@ -175,3 +175,17 @@ def test_scan_skips_entry_outside_the_window_and_once_per_night(monkeypatch):
     monkeypatch.setattr(bs.notify, "crypto_strangle_opened", lambda p: None)
     assert bs._scan(s, None, now=night)[0]["event"] == "enter"
     assert bs._scan(s, None, now=night + timedelta(minutes=5))[-1]["reason"] == "already entered today"
+
+
+def test_leg_stop_raises_an_alert_once(monkeypatch):
+    state = {"btc_us_skip_strangle:BTCUSD:2026-10-03": {"position": _pos()}}
+    monkeypatch.setattr(bs.journal, "load_state", lambda: state)
+    monkeypatch.setattr(bs.journal, "save_state", lambda st: None)
+    sent = []
+    monkeypatch.setattr(bs.notify, "crypto_strangle_leg_stopped", lambda p, leg, loss: sent.append((leg, loss)))
+    monkeypatch.setenv("CRYPTO_BTC_STRANGLE_ENABLED", "true")
+    _marks(monkeypatch, 700.0, 150.0)
+    ev = bs._scan(bs.crypto_settings(), None, now=NOW)
+    assert sent == [("call", pytest.approx(5.0))] and any(e["event"] == "leg_stop" for e in ev)
+    bs._scan(bs.crypto_settings(), None, now=NOW + timedelta(minutes=1))
+    assert len(sent) == 1  # already stopped: no second alert
