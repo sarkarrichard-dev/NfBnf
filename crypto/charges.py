@@ -44,6 +44,19 @@ _FUNDING_TIMES_IST: tuple[tuple[int, int], ...] = ((5, 30), (13, 30), (21, 30))
 TAKER_RATE = _pct("DELTA_TAKER_FEE_PCT", 0.05) / 100.0
 MAKER_RATE = _pct("DELTA_MAKER_FEE_PCT", 0.02) / 100.0
 GST_ON_FEE = _pct("DELTA_GST_PCT", 18.0) / 100.0
+# Options (delta.exchange/fees, checked 2026-10-05): fee on the order's NOTIONAL (their
+# worked example is 0.01%; third parties quote 0.01% maker / 0.03% taker), capped at
+# 3.5% of the option PREMIUM, plus 18% GST. 0.03% is the cautious end for taker fills.
+OPTION_TAKER_RATE = _pct("DELTA_OPT_TAKER_FEE_PCT", 0.03) / 100.0
+OPTION_FEE_CAP = _pct("DELTA_OPT_FEE_CAP_PCT", 3.5) / 100.0
+
+def option_fee_usd(notional_usd: float, premium_usd: float) -> float:
+    """Fee (incl. GST) for one option fill: the notional fee, capped at a share of the
+    premium paid/received. The cap is what keeps cheap options from costing more in
+    fees than they are worth -- the perp rate on notional (fee_usd) ignores it."""
+    raw = abs(float(notional_usd)) * OPTION_TAKER_RATE
+    return min(raw, abs(float(premium_usd)) * OPTION_FEE_CAP) * (1.0 + GST_ON_FEE)
+
 
 # Fallback half-spread, basis points of price, per asset — used until measured.
 # Any symbol not listed falls back to 2.0 bps (see half_spread_usd).

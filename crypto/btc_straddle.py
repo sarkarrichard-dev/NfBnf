@@ -42,7 +42,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from crypto import journal
-from crypto.charges import fee_usd
+from crypto.charges import option_fee_usd
 from crypto.config import crypto_settings
 from crypto.delta import options as delta_options
 from crypto.delta.client import DeltaClient
@@ -95,6 +95,19 @@ def _credit(pos: dict[str, Any]) -> float:
     return (float(pos["call_entry"]) + float(pos["put_entry"])) * _btc_qty(pos)
 
 
+def option_fees(pos: dict[str, Any], call_px: float, put_px: float) -> float:
+    """Estimated fees for the whole 2-leg trade: each leg's opening fill (at its entry
+    premium) and closing fill (at ``call_px`` / ``put_px``). Option fees are charged on
+    the underlying notional and capped by the premium, so a cheap leg costs very little."""
+    qty = _btc_qty(pos)
+    notional = qty * float(pos["entry_spot"])
+    total = 0.0
+    for leg, exit_px in (("call", call_px), ("put", put_px)):
+        total += option_fee_usd(notional, float(pos[f"{leg}_entry"]) * qty)
+        total += option_fee_usd(notional, float(exit_px) * qty)
+    return total
+
+
 def legs_view(pos: dict[str, Any], marks: dict[str, float | None]) -> list[dict[str, Any]]:
     """Both option legs for the dashboard, like the Indian-market positions show
     them: symbol, strike, premium sold, price now (or the stop fill), gross P&L.
@@ -138,11 +151,9 @@ def unrealized(pos: dict[str, Any], client: DeltaClient) -> dict[str, Any]:
             "entry_price": entry_price,
             "legs": legs,
         }
-    size = pos["size"]
     debit_now = (call_mark + put_mark) * _btc_qty(pos)
     gross = _credit(pos) - debit_now
-    leg_notional = size * pos["contract_value"] * pos["entry_spot"]
-    cost = fee_usd(leg_notional) * 4  # same approximation as _build_exit_row
+    cost = option_fees(pos, call_mark, put_mark)
     upnl = gross - cost
     credit = _credit(pos)
     return {
@@ -384,12 +395,8 @@ def _build_exit_row(pos: dict[str, Any], close: dict[str, Any]) -> dict[str, Any
     exit_debit = (call_exit + put_exit) * _btc_qty(pos)
     credit = _credit(pos)
     gross = credit - exit_debit
-    # Fee basis is the underlying notional per leg (matches every other Delta
-    # fee calc in this codebase — crypto/lanes.py, crypto/backtest.py — which
-    # all charge the taker rate on size*contract_value*price, never on
-    # premium). Two legs open + two legs close = 4x one leg's notional.
-    leg_notional = size * pos["contract_value"] * pos["entry_spot"]
-    fees = fee_usd(leg_notional) * 4
+    # Option fees (crypto.charges.option_fee_usd): notional-based, capped by premium.
+    fees = option_fees(pos, call_exit, put_exit)
     pnl = gross - fees
     fx = _fx_rate()
     return {
