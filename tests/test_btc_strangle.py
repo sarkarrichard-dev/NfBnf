@@ -189,3 +189,50 @@ def test_leg_stop_raises_an_alert_once(monkeypatch):
     assert sent == [("call", pytest.approx(5.0))] and any(e["event"] == "leg_stop" for e in ev)
     bs._scan(bs.crypto_settings(), None, now=NOW + timedelta(minutes=1))
     assert len(sent) == 1  # already stopped: no second alert
+
+
+def _manual_world(monkeypatch, key, pos):
+    from crypto import lanes
+
+    state = {key: {"position": pos}}
+    saved, rows, alerts = [], [], []
+    monkeypatch.setattr(lanes.journal, "load_state", lambda: state)
+    monkeypatch.setattr(lanes.journal, "save_state", lambda st: saved.append(1))
+    monkeypatch.setattr(lanes.journal, "journal", lambda row: rows.append(row))
+    monkeypatch.setattr(lanes.notify, "crypto_strangle_closed", lambda r: alerts.append(r))
+    monkeypatch.setattr(lanes.notify, "crypto_straddle_closed", lambda r: alerts.append(r))
+    monkeypatch.setattr(bs, "_already_journalled", lambda eid: False)
+    monkeypatch.setattr(lanes, "DeltaClient", lambda s: None)
+    return lanes, state, saved, rows, alerts
+
+
+def test_manual_close_strangle_keeps_a_stopped_legs_fill(monkeypatch):
+    key = "btc_us_skip_strangle:BTCUSD:2026-10-03"
+    pos = _pos(call_exit=665.0, call_exit_reason="stop_loss", call_exit_time=NOW.isoformat())
+    lanes, state, saved, rows, alerts = _manual_world(monkeypatch, key, pos)
+    _marks(monkeypatch, 999.0, 100.0)  # the call's live price must be ignored: it is already out
+    out = lanes.close_position_manual(key, client=object())
+    assert out["ok"] and state[key]["position"] is None and saved and alerts
+    row = rows[0]
+    assert (row["call_exit"], row["put_exit"], row["exit_reason"]) == (665.0, 100.0, "manual close")
+    assert row["call_exit_reason"] == "stop_loss" and row["put_exit_reason"] == "manual_close"
+
+
+def test_manual_close_straddle_and_dead_quote(monkeypatch):
+    from crypto import btc_straddle
+
+    key = "btc_daily_straddle:BTCUSD"
+    pos = {
+        "call_symbol": "C-X", "put_symbol": "P-X", "strike": 85000.0, "call_entry": 300.0,
+        "put_entry": 250.0, "size": 10, "contract_value": 0.001, "entry_spot": 85000.0,
+        "entry_time": NOW.isoformat(), "opened_at": NOW.isoformat(), "day": "2026-10-03",
+        "settlement": (NOW + timedelta(hours=20)).isoformat(),
+    }
+    lanes, state, saved, rows, alerts = _manual_world(monkeypatch, key, pos)
+    monkeypatch.setattr(btc_straddle, "_already_journalled", lambda eid: False)
+    monkeypatch.setattr(btc_straddle, "_leg_price", lambda sym, c: None)
+    out = lanes.close_position_manual(key, client=object())
+    assert not out["ok"] and "no live quote" in out["error"] and state[key]["position"] is pos
+    monkeypatch.setattr(btc_straddle, "_leg_price", lambda sym, c: 100.0)
+    out = lanes.close_position_manual(key, client=object())
+    assert out["ok"] and rows[0]["exit_reason"] == "manual close" and state[key]["position"] is None
