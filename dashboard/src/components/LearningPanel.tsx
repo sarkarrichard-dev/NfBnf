@@ -69,6 +69,7 @@ export function LearningPanel() {
 
       <p className="text-sm text-slate-400">
         {String(learned.explanation || 'No learning data yet.')}
+        {ml.gate_reason ? ` ML gate — ${String(ml.gate_reason)}` : ''}
       </p>
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -77,6 +78,7 @@ export function LearningPanel() {
           ['Recent win rate', pctRate(learned.trade_win_rate as number)],
           ['ML model', ml.ready ? `v${ml.version}` : String(ml.status || 'Not trained')],
           ['ML accuracy', ml.holdout_accuracy != null ? pctRate(ml.holdout_accuracy as number) : '—'],
+          ['ML gate', ml.ready ? (ml.gate_active ? 'On (blocking)' : 'Off (scoring only)') : '—'],
           ['HF status', hf.ready ? 'Ready' : 'Off'],
           ['HF rows', String(hf.dataset_rows ?? '—')],
         ].map(([label, val]) => (

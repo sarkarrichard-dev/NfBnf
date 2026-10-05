@@ -115,3 +115,11 @@ def test_train_and_predict(ml_db: None) -> None:
     assert status["ready"] is True
     assert ml_outcomes.META_PATH.is_file()
     assert ml_outcomes.MODEL_PATH.is_file()
+
+
+def test_gate_stays_off_on_a_small_sample_and_retrains_once_a_day(ml_db: None) -> None:
+    _seed_closed_trades(24)
+    first = train_outcome_model(force=True)
+    assert first["gate_active"] is False and "needs 150" in first["gate_reason"]
+    again = train_outcome_model()  # same day, not forced: no retrain after every trade
+    assert again["status"] == "unchanged" and again["version"] == first["version"]
