@@ -24,6 +24,12 @@ MIN_HOLDOUT_SAMPLES = 4
 DEFAULT_MIN_WIN_PROB_GATE = 0.52
 MIN_HOLDOUT_ACCURACY = 0.53
 MIN_HOLDOUT_AUC = 0.52
+# The gate only blocks trades once the model has shown it can rank winners above
+# losers: enough trades, a real AUC, and 3 daily retrains in a row passing
+# (2026-10-05: on ~100 trades it flipped on and off with every retrain, AUC 0.42).
+MIN_GATE_TRAINING_SAMPLES = 150
+MIN_GATE_AUC = 0.55
+GATE_STREAK = 3
 
 FEATURE_NAMES: tuple[str, ...] = (
     "confidence",
@@ -225,6 +231,14 @@ def train_outcome_model(*, force: bool = False) -> dict[str, Any]:
 
     meta_prev = _load_meta()
     prev_version = int(meta_prev.get("version") or 0)
+    today = now_ist_iso()[:10]
+    if (  # one retrain per day: a retrain after every closed trade just chased noise
+        not force
+        and meta_prev.get("feature_schema_version") == MODEL_SCHEMA_VERSION
+        and prev_version > 0
+        and str(meta_prev.get("trained_at") or "")[:10] == today
+    ):
+        return {**meta_prev, "ready": True, "status": "unchanged", "message": "Model already trained today."}
     if (
         not force
         and meta_prev.get("feature_schema_version") == MODEL_SCHEMA_VERSION
@@ -282,11 +296,30 @@ def train_outcome_model(*, force: bool = False) -> dict[str, Any]:
     top_features = sorted(importance.items(), key=lambda kv: abs(kv[1]), reverse=True)[:4]
 
     gate = max(DEFAULT_MIN_WIN_PROB_GATE, float(meta_prev.get("min_win_prob_gate") or 0.0))
-    gate_active = bool(
-        len(y_test) >= MIN_HOLDOUT_SAMPLES
+    passes = bool(
+        n >= MIN_GATE_TRAINING_SAMPLES
+        and len(y_test) >= MIN_HOLDOUT_SAMPLES
         and accuracy >= MIN_HOLDOUT_ACCURACY
-        and (auc is None or auc >= MIN_HOLDOUT_AUC)
+        and auc is not None
+        and auc >= MIN_GATE_AUC
     )
+    # one entry per day (a forced same-day retrain replaces today's); gate needs a streak
+    history = [bool(v) for v in (meta_prev.get("gate_checks") or [])]
+    if history and str(meta_prev.get("trained_at") or "")[:10] == today:
+        history = history[:-1]
+    history = (history + [passes])[-GATE_STREAK:]
+    gate_active = len(history) == GATE_STREAK and all(history)
+    if gate_active:
+        gate_reason = f"On: AUC {auc:.2f} on {GATE_STREAK} straight daily retrains."
+    elif n < MIN_GATE_TRAINING_SAMPLES:
+        gate_reason = f"Off: {n} trades so far, needs {MIN_GATE_TRAINING_SAMPLES}."
+    elif not passes:
+        gate_reason = (
+            f"Off: holdout accuracy {accuracy:.0%}, AUC "
+            f"{'n/a' if auc is None else f'{auc:.2f}'} (needs {MIN_HOLDOUT_ACCURACY:.0%} / {MIN_GATE_AUC})."
+        )
+    else:
+        gate_reason = f"Off: passed {sum(history)} of {GATE_STREAK} daily checks in a row."
     if gate_active and accuracy >= 0.65:
         gate = min(0.62, gate + 0.02)
 
@@ -310,6 +343,8 @@ def train_outcome_model(*, force: bool = False) -> dict[str, Any]:
         "validation_method": "chronological_holdout",
         "holdout_samples": len(y_test),
         "gate_active": gate_active,
+        "gate_reason": gate_reason,
+        "gate_checks": history,
         "min_win_prob_gate": round(gate, 3),
         "feature_importance": importance,
         "top_features": [{"name": k, "weight": v} for k, v in top_features],
