@@ -280,6 +280,24 @@ def _manage_position(
     return {"reason": why, "exit_time": now.isoformat()}
 
 
+def close_manual(pos: dict[str, Any], client: DeltaClient, now: datetime) -> dict[str, Any]:
+    """Dashboard "Close": every still-open leg at its live price right now (a leg that
+    already hit its stop keeps its stop fill). Raises ValueError if a quote is dead --
+    a manual close never guesses a price. Mutates ``pos`` only once all quotes are in."""
+    marks = {
+        leg: _leg_price(pos[f"{leg}_symbol"], client)
+        for leg in _LEGS
+        if pos.get(f"{leg}_exit") is None
+    }
+    if any(m is None for m in marks.values()):
+        raise ValueError("no live quote for the option legs -- try again in a moment")
+    for leg, m in marks.items():
+        pos[f"{leg}_exit"] = m
+        pos[f"{leg}_exit_reason"] = "manual_close"
+        pos[f"{leg}_exit_time"] = now.isoformat()
+    return {"reason": "manual close", "exit_time": now.isoformat()}
+
+
 def _wait(reason: str) -> dict[str, Any]:
     return {"event": {"strategy": STRATEGY, "asset": ASSET, "event": "wait", "reason": reason}}
 

@@ -250,6 +250,21 @@ def _scan(s, client: DeltaClient, *, now: datetime) -> list[dict[str, Any]]:
     return [entry["event"]]
 
 
+def close_manual(pos: dict[str, Any], client: DeltaClient, now: datetime) -> dict[str, Any]:
+    """Dashboard "Close": both legs at their live prices right now. Raises ValueError
+    if either quote is dead -- a manual close never guesses a price."""
+    call_mark = _leg_price(pos["call_symbol"], client)
+    put_mark = _leg_price(pos["put_symbol"], client)
+    if call_mark is None or put_mark is None:
+        raise ValueError("no live quote for the option legs -- try again in a moment")
+    return {
+        "call_exit": call_mark,
+        "put_exit": put_mark,
+        "reason": "manual close",
+        "exit_time": now.isoformat(),
+    }
+
+
 def _manage_position(
     pos: dict[str, Any], client: DeltaClient, now: datetime
 ) -> dict[str, Any] | None:

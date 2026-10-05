@@ -416,7 +416,6 @@ export function CryptoPanel() {
                       {p.legs?.length ? 'short options' : `$${num(p.margin_total_usd)} · ${num(p.leverage, 0)}x`}
                     </td>
                     <td>
-                      {p.legs?.length ? null : (
                       <button
                         type="button"
                         disabled={closePos.isPending && closePos.variables === p.key}
@@ -428,7 +427,6 @@ export function CryptoPanel() {
                       >
                         {closePos.isPending && closePos.variables === p.key ? 'Closing…' : 'Close'}
                       </button>
-                      )}
                     </td>
                   </tr>
                   {p.legs?.map((l, i) => (

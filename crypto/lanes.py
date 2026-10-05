@@ -1325,13 +1325,9 @@ def _close_position_manual_locked(key: str, client: DeltaClient | None) -> dict[
     if not pos:
         return {"ok": False, "error": f"no open position for {key}"}
     if strat in ("btc_daily_straddle", "btc_us_skip_strangle"):
-        # 2-leg option positions have no "side" key -- the rest of this
-        # function (and _build_exit_row) assumes a single-leg perp shape.
-        # CR-01: manual close isn't implemented for these strategies yet.
-        return {
-            "ok": False,
-            "error": f"manual close for {strat} is not implemented yet",
-        }
+        # 2-leg option positions have no "side" key, so they close through their
+        # own module (paper only -- there is no live option path)
+        return _close_option_lane_manual(key, strat, slot, pos, st, client)
 
     try:
         mark = float(market_data.ticker(sym, client=client).get("mark_price") or 0)
@@ -1372,6 +1368,24 @@ def _close_position_manual_locked(key: str, client: DeltaClient | None) -> dict[
     if not _already_journalled(row["exit_id"]):
         journal.journal(row)
         notify.crypto_closed(row)
+    return {"ok": True, "trade": row}
+
+
+def _close_option_lane_manual(key, strat, slot, pos, st, client) -> dict[str, Any]:
+    from crypto import btc_straddle, btc_strangle
+
+    mod = btc_straddle if strat == "btc_daily_straddle" else btc_strangle
+    try:
+        close = mod.close_manual(pos, client, datetime.now(timezone.utc))
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    row = mod._build_exit_row(pos, close)
+    slot["position"] = None
+    st[key] = slot
+    journal.save_state(st)  # persist the close before journalling it
+    if not mod._already_journalled(row["exit_id"]):
+        journal.journal(row)
+        (notify.crypto_straddle_closed if mod is btc_straddle else notify.crypto_strangle_closed)(row)
     return {"ok": True, "trade": row}
 
 
