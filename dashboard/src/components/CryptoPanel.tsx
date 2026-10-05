@@ -99,6 +99,8 @@ type OptLeg = {
 }
 type PaperPos = {
   legs?: OptLeg[]
+  unrealized_gross_usd?: number
+  accrued_cost_usd?: number
   key: string
   asset: string
   strategy: string
@@ -395,6 +397,11 @@ export function CryptoPanel() {
                       ${num(p.entry_price)} → ${p.mark ? num(p.mark) : '—'}
                     </td>
                     <td className={cn('tabular-nums', pnlCls(p.unrealized_usd))}>
+                      {p.legs?.length && p.unrealized_gross_usd != null ? (
+                        <div className="text-[10px] font-normal text-slate-500">
+                          legs {usd(p.unrealized_gross_usd)} · fees −${num(p.accrued_cost_usd ?? 0)}
+                        </div>
+                      ) : null}
                       {usd(p.unrealized_usd)}{' '}
                       <span className="text-slate-600">{inr(p.unrealized_inr)}</span>
                       {ok(p.unrealized_pct) && p.unrealized_pct !== 0 ? (
