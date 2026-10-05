@@ -39,8 +39,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from crypto import journal
-from crypto.btc_straddle import _already_journalled, _fx_rate, _leg_price, legs_view
-from crypto.charges import fee_usd
+from crypto.btc_straddle import _already_journalled, _fx_rate, _leg_price, legs_view, option_fees
 from crypto.config import crypto_settings
 from crypto.delta import options as delta_options
 from crypto.delta.client import DeltaClient
@@ -76,23 +75,20 @@ def _credit(pos: dict[str, Any]) -> float:
     return (float(pos["call_entry"]) + float(pos["put_entry"])) * _btc_qty(pos)
 
 
-def _fees(pos: dict[str, Any]) -> float:
-    leg_notional = float(pos["size"]) * float(pos["contract_value"]) * float(pos["entry_spot"])
-    return fee_usd(leg_notional) * 4  # two legs in + two legs out
-
-
 def unrealized(pos: dict[str, Any], client: DeltaClient) -> dict[str, Any]:
     """Live P&L for one open strangle in the shape the dashboard's positions
     endpoint expects. A leg already stopped is priced at its stop fill, the
     other at its live mark; a dead quote gives None, never a fake 0."""
     debit_per_btc = 0.0
     live: dict[str, float | None] = {}
+    now_px: dict[str, float] = {}
     for leg in _LEGS:
         px = pos.get(f"{leg}_exit")
         if px is None:
             px = live[leg] = _leg_price(pos[f"{leg}_symbol"], client)
         if px is not None:
             debit_per_btc += float(px)
+            now_px[leg] = float(px)
     legs = legs_view(pos, live)
     entry_price = round(float(pos["call_entry"]) + float(pos["put_entry"]), 2)
     if any(leg["mark"] is None for leg in legs):
@@ -106,7 +102,7 @@ def unrealized(pos: dict[str, Any], client: DeltaClient) -> dict[str, Any]:
         }
     credit = _credit(pos)
     gross = credit - debit_per_btc * _btc_qty(pos)
-    cost = _fees(pos)
+    cost = option_fees(pos, now_px["call"], now_px["put"])
     upnl = gross - cost
     return {
         "mark": round(debit_per_btc, 2),
@@ -391,7 +387,7 @@ def _build_exit_row(pos: dict[str, Any], close: dict[str, Any]) -> dict[str, Any
     credit = _credit(pos)
     exit_debit = (call_exit + put_exit) * _btc_qty(pos)
     gross = credit - exit_debit
-    fees = _fees(pos)
+    fees = option_fees(pos, call_exit, put_exit)
     pnl = gross - fees
     fx = _fx_rate()
     return {

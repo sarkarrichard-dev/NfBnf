@@ -236,3 +236,12 @@ def test_manual_close_straddle_and_dead_quote(monkeypatch):
     monkeypatch.setattr(btc_straddle, "_leg_price", lambda sym, c: 100.0)
     out = lanes.close_position_manual(key, client=object())
     assert out["ok"] and rows[0]["exit_reason"] == "manual close" and state[key]["position"] is None
+
+
+def test_option_fee_is_capped_by_the_premium():
+    from crypto.charges import GST_ON_FEE, OPTION_FEE_CAP, option_fee_usd
+
+    # $850 of BTC notional, a leg worth only $2.86: the cap, not the notional rate, applies
+    assert option_fee_usd(850.0, 2.86) == pytest.approx(2.86 * OPTION_FEE_CAP * (1 + GST_ON_FEE))
+    # a pricey leg: the notional rate (0.03%) is the smaller number
+    assert option_fee_usd(850.0, 400.0) == pytest.approx(850.0 * 0.0003 * (1 + GST_ON_FEE))
