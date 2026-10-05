@@ -530,7 +530,11 @@ def test_close_all_reports_a_failure_without_stopping_the_rest(paper_env, monkey
 def test_close_position_manual_on_straddle_fails_cleanly_not_a_crash(paper_env, monkeypatch):
     """CR-01 regression: btc_daily_straddle's 2-leg position has no "side" key
     -- close_position_manual must return a clean {"ok": False, ...} for it,
-    never raise KeyError('side')."""
+    never raise KeyError('side'). (Manual close now exists for it; with no live
+    option quote it must still refuse cleanly and leave the slot alone.)"""
+    from crypto import btc_straddle
+
+    monkeypatch.setattr(btc_straddle, "_leg_price", lambda sym, client: None)
     journal.save_state(
         {
             "btc_daily_straddle:BTCUSD": {
@@ -554,7 +558,7 @@ def test_close_position_manual_on_straddle_fails_cleanly_not_a_crash(paper_env, 
     )
     result = lanes.close_position_manual("btc_daily_straddle:BTCUSD")
     assert result["ok"] is False
-    assert "not implemented" in result["error"]
+    assert "no live quote" in result["error"]
     # the slot is untouched -- no crash, no silent clear
     assert journal.load_state()["btc_daily_straddle:BTCUSD"]["position"]["strike"] == 83800.0
 
