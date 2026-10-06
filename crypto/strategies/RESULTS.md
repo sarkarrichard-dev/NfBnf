@@ -343,3 +343,16 @@ GST + 2 bps slippage per side. Net $ over all coins:
 
 Nothing profitable; order-block retests with the premium/discount filter are the closest to
 break-even (−46 on 229 trades). Not wired into any lane.
+
+## SMC and AlphaTrend on 5-minute candles (2026-10-06)
+
+Same replay, 5m candles, 7 coins x 120 days (34,560 bars each), $1,000 per trade, fee+GST+2 bps
+slippage per side (about $1.58 per round trip). `crypto/strategies/alphatrend.py` is a faithful
+port of KivancOzbilgic's AlphaTrend (MPL 2.0; first buy/sell are suppressed by the script's own
+O1>K2 test). Both ports are research only, not wired.
+
+- SMC, swing=50: flip on swing breaks -1,329 (927 trades); order-block retest -572 (511 trades).
+  Internal-structure flips -14,189 on 7,069 trades (about -$11k of that is trading cost).
+- AlphaTrend flip, mult=1/period=14 (MFI): -14,971 (7,652 trades); mult=3: -3,957 (2,164 trades).
+  Gross of costs it is roughly flat to slightly negative, so more trades only means more cost.
+- Both halves of the history lose, on every coin. No variant is profitable at 5m.
