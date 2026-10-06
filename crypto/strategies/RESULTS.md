@@ -320,3 +320,26 @@ Win rate 28–36% throughout. Only "BOS only" is positive, and it fades to zero 
 first-half/second-half split flipping sign on most coins -- not a robust edge. The live 1.6%
 trail on top is far worse (it cuts trades off before the structure plays out). Verdict:
 inconclusive-to-negative; no lane. If revisited, test BOS-only as a paper candidate per coin.
+
+## LuxAlgo Smart Money Concepts, faithful port (2026-10-06)
+
+`crypto/strategies/smc.py` ports the supplied Pine indicator line for line (leg-based pivots,
+swing 50 / internal 5, BOS/CHoCH with the crossed-once rule, ATR(200)-filtered order blocks,
+High/Low mitigation, EQH/EQL, trailing-extreme premium/discount). Personal paper research only:
+the original is CC BY-NC-SA 4.0, so it must not ship in a paid product without LuxAlgo's OK.
+The earlier `structure.py` was a simplified textbook version, NOT this indicator.
+
+Replay (`research/crypto_smc_replay.py`): 1h candles, 7 coins (BTC/ADA/DOGE ~18 months, the
+others ~50 days), $1,000 per trade, next-open fills / order-block-edge limits, Delta taker fee +
+GST + 2 bps slippage per side. Net $ over all coins:
+
+| Rule | swing=50 | swing=20 |
+|---|---|---|
+| Flip on swing breaks | −1,283 (160 trades) | −846 (381) |
+| Flip on internal breaks | −1,545 (1268) | −1,684 (1240) |
+| Order-block retest, swing blocks | −166 (138, 19% win) | −102 (229, 24%) |
+| Order-block retest, internal blocks | −536 (278) | −467 (292) |
+| OB retest + premium/discount filter | −155 swing / −1,000 internal | −46 swing / −560 internal |
+
+Nothing profitable; order-block retests with the premium/discount filter are the closest to
+break-even (−46 on 229 trades). Not wired into any lane.
