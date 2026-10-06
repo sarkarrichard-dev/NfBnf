@@ -297,3 +297,26 @@ negative, but inconclusive. Hence a forward paper lane, not a verdict.
 Status: `crypto/btc_strangle.py`, paper only, off by default
 (`CRYPTO_BTC_STRANGLE_ENABLED`). Judge it on the per-(strategy, instrument)
 scorecard after 30+ nights.
+
+## Swing / BOS / CHoCH market structure (2026-10-06)
+
+`crypto/strategies/structure.py` — plain swing pivots (n bars each side, known only n bars
+later), a close beyond the latest swing = break; BOS if with the trend, CHoCH if against.
+Written from the textbook definition (a CC BY-NC-SA vendor script was read for ideas only;
+none of its code is used). **Not wired into any lane.**
+
+Replay (`research/crypto_structure_replay.py`): 1h candles, 7 coins (BTC/ADA/DOGE ~18 months,
+ETH/SOL/XRP/BNB only ~50 days), $1,000 notional per trade, signals on closed candles and fills
+at the next open, Delta taker fee + GST both sides + 2 bps slippage per side, long and short.
+
+| Rule (swing size n=3 / 5 / 8) | Trades | Net $ n=3 / 5 / 8 |
+|---|---|---|
+| Flip on every break | 1592 / 1064 / 696 | −2,061 / −932 / −73 |
+| Trade CHoCH (reversals) only | 1585 / 1057 / 689 | −2,747 / −1,228 / −483 |
+| Enter on BOS (with-trend) only | 763 / 514 / 346 | +1,043 / +607 / −42 |
+| Flip + the live 1.6% trail | 2635 / 1847 / 1305 | −10,058 / −6,874 / −4,938 |
+
+Win rate 28–36% throughout. Only "BOS only" is positive, and it fades to zero at n=8, with the
+first-half/second-half split flipping sign on most coins -- not a robust edge. The live 1.6%
+trail on top is far worse (it cuts trades off before the structure plays out). Verdict:
+inconclusive-to-negative; no lane. If revisited, test BOS-only as a paper candidate per coin.
