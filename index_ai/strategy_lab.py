@@ -137,6 +137,20 @@ def _live_buy_tuned(sig: dict[str, Any]) -> int:
 EARLY_WINDOW = ("09:20", "10:45")  # the first ~90 min: the index actually moves
 
 
+def _ema_dir(done: pd.DataFrame, ema20: pd.Series) -> int:
+    """The one-line trend read: +1 when the last closed 5m bar is above a RISING 20-EMA,
+    -1 when below a FALLING one, else 0. Today's bars only, so it needs ~45 min."""
+    n = len(done)
+    if n < 9 or pd.isna(ema20.iloc[n - 1]) or pd.isna(ema20.iloc[n - 4]):
+        return 0
+    close, e, e3 = float(done["close"].iloc[-1]), float(ema20.iloc[n - 1]), float(ema20.iloc[n - 4])
+    return 1 if close > e and e > e3 else -1 if close < e and e < e3 else 0
+
+
+def _ema_trend(sig: dict[str, Any]) -> int:
+    return int(sig.get("ema_dir") or 0)
+
+
 def _early_buy(sig: dict[str, Any]) -> int:
     """The live buy lane's own entry, but only in the opening window and only
     when the last closed 5m candle points the same way. (Index candles carry no
@@ -227,6 +241,15 @@ CANDIDATES: dict[str, tuple[str, Direction, str]] = {
         _live_buy,
         "live_buy_lane with the index trail 1.5x wider -- tests whether the scalp stop is too tight",
     ),
+    # 2026-10-06: Richard -- the live sell lane has too many layers (OI walls, max-pain
+    # pin, CPR bias, 15m trend, tape, breakout, volume). This is the whole rule: sell
+    # the credit spread on the side of a rising/falling 20-EMA. Same exits as every
+    # other lab candidate (1:1 index trail, short-strike breach, 15:10).
+    "ema_trend_spread": (
+        "sell",
+        _ema_trend,
+        "Credit spread on the side of the 5m 20-EMA: bull put above a rising EMA, bear call below a falling one. Nothing else.",
+    ),
     # 2026-10-04: live buys entered mostly 12:00-14:30, when NIFTY's median best
     # move in the first 3 min was ~5 pts against a 25-pt stop (see
     # research/buy_entry_quality.py). Same signal, opening window only.
@@ -241,7 +264,7 @@ TRAIL_MULT = {"live_buy_lane_wide": 1.5}
 # Evaluated only when explicitly requested via run(..., names=...) -- not by
 # the dashboard's GET /api/strategy-lab, which always calls run() with no
 # names and only ever exercises the candidates below.
-ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy"})
+ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"})
 
 
 @dataclass
@@ -503,12 +526,14 @@ def signals(
     ``live_buy`` is a lazy callable (one evaluate_buy_signal call costs about
     15 ms) -- only run_session's on-demand live_buy_lane* candidates call it."""
     bars = _bars_5m(instrument, session)
+    ema20 = bars["close"].ewm(span=20, adjust=False, min_periods=6).mean() if len(bars) else bars
     ctx: dict[str, Any] = {}
     out: list[dict[str, Any] | None] = [None]
     for ts, snap in snaps[1:]:
         sig = oi_signals.read(snaps[0][1], snap, session)
         done = bars[bars["end"] <= pd.Timestamp(ts)] if len(bars) else bars
         sig["ts"] = ts
+        sig["ema_dir"] = _ema_dir(done, ema20)
         sig["bar_dir"] = (
             int(np.sign(float(done.iloc[-1]["close"]) - float(done.iloc[-1]["open"])))
             if len(done)
