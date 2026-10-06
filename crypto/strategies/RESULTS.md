@@ -355,4 +355,6 @@ O1>K2 test). Both ports are research only, not wired.
   Internal-structure flips -14,189 on 7,069 trades (about -$11k of that is trading cost).
 - AlphaTrend flip, mult=1/period=14 (MFI): -14,971 (7,652 trades); mult=3: -3,957 (2,164 trades).
   Gross of costs it is roughly flat to slightly negative, so more trades only means more cost.
-- Both halves of the history lose, on every coin. No variant is profitable at 5m.
+- Before costs: SMC swing flips +136 and order-block retests +235 (about $0.15-0.46 per trade), AlphaTrend
+  -538 to -2,881. The costs of $1.58 a trade turn the small SMC positives into losses.
+- AlphaTrend loses in both halves of the history on every coin. No variant is profitable at 5m.
