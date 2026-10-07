@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from index_ai.learning import (
-    backfill_option_prices_for_close,
     format_trade_for_ui,
     infer_exit_ltp_from_pnl,
     record_trade,

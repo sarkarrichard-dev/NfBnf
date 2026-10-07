@@ -5,7 +5,7 @@ from datetime import datetime
 from index_ai.analytics import _filter_session_entries
 from index_ai.execution_safety import validate_execution_plan
 from index_ai.instruments import get_instrument
-from index_ai.market_clock import IST, is_entry_session_timestamp, now_ist
+from index_ai.market_clock import IST, is_entry_session_timestamp
 
 
 def test_entry_session_blocked_on_weekend_evening() -> None:

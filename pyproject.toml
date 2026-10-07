@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "index-options-ai"
 version = "0.1.0"
-description = "CPR, EMA, and OI intraday workstation for NIFTY and BANKNIFTY index options."
+description = "Intraday algo workstation: NIFTY / BANKNIFTY / SENSEX index options (Dhan) plus crypto, commodities and futures paper lanes."
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115",

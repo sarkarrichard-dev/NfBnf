@@ -565,8 +565,8 @@ def _wait_hedge_before_short_legs(
     if str(leg.get("transaction_type") or "").upper() != "BUY":
         return
     if not any(
-        str(l.get("transaction_type") or "").upper() == "SELL"
-        for l in sequenced[current_index + 1 :]
+        str(leg.get("transaction_type") or "").upper() == "SELL"
+        for leg in sequenced[current_index + 1 :]
     ):
         return
     oid = _order_id_str((responses[-1].get("response") or {}).get("orderId"))

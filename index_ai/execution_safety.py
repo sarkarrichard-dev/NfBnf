@@ -114,10 +114,10 @@ def validate_action_matches_option(action: str, option: dict[str, Any]) -> Safet
         if structure != "BULL_PUT_SPREAD" or len(legs) != 2:
             return SafetyCheck(False, "Bull put spread requires 2 legs.", "structure_mismatch")
         short_puts = [
-            l
-            for l in legs
-            if str(l.get("option_type")).upper() == "PUT"
-            and str(l.get("transaction_type")).upper() == "SELL"
+            leg
+            for leg in legs
+            if str(leg.get("option_type")).upper() == "PUT"
+            and str(leg.get("transaction_type")).upper() == "SELL"
         ]
         if len(short_puts) != 1:
             return SafetyCheck(
@@ -129,10 +129,10 @@ def validate_action_matches_option(action: str, option: dict[str, Any]) -> Safet
         if structure != "BEAR_CALL_SPREAD" or len(legs) != 2:
             return SafetyCheck(False, "Bear call spread requires 2 legs.", "structure_mismatch")
         short_calls = [
-            l
-            for l in legs
-            if str(l.get("option_type")).upper() == "CALL"
-            and str(l.get("transaction_type")).upper() == "SELL"
+            leg
+            for leg in legs
+            if str(leg.get("option_type")).upper() == "CALL"
+            and str(leg.get("transaction_type")).upper() == "SELL"
         ]
         if len(short_calls) != 1:
             return SafetyCheck(
@@ -530,7 +530,6 @@ def validate_execution_plan(
         if not check.ok:
             return check
 
-    mode_tag = str(signal.get("strategy_mode") or "")
     if is_premium_sell_action(action):
         prem_ok, prem_reason = premium_sell_entry_ready(option, action=action)
         if not prem_ok:

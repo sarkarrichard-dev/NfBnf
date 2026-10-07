@@ -432,7 +432,7 @@ def test_entry_leg_sequence_iron_condor_buy_calls_before_sells() -> None:
         {"transaction_type": "BUY", "option_type": "PUT", "strike": 22900},
     ]
     ordered = _entry_leg_sequence(legs)
-    txs = [str(l["transaction_type"]) for l in ordered]
+    txs = [str(leg["transaction_type"]) for leg in ordered]
     assert txs.index("BUY") < txs.index("SELL")
     assert ordered[0]["option_type"] == "CALL"
     assert ordered[1]["option_type"] == "PUT"

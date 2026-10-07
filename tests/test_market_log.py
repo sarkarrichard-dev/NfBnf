@@ -180,3 +180,16 @@ def test_chain_snapshot_keeps_nearest_strikes_and_throttles(db, monkeypatch):
                          "AND opt_type='CE' AND instrument='NIFTY'").fetchone()
     assert (lo, hi) == (23250, 24750)
     assert tuple(ce) == (99, 101, 0.5)
+
+
+def test_prune_keeps_ticks_for_the_short_window_and_other_tables_for_the_long_one(db):
+    with market_log.connect() as con:
+        for session in ("2020-01-01", "2099-01-01"):
+            con.execute(
+                "INSERT INTO ticks (ts, session, instrument, security_id, kind) VALUES (?,?,?,?,?)",
+                (session + "T10:00:00", session, "NIFTY", 13, "ticker"),
+            )
+    removed = market_log.prune(days=400, tick_days=60)
+    with market_log.connect() as con:
+        left = [r[0] for r in con.execute("SELECT session FROM ticks")]
+    assert removed >= 1 and left == ["2099-01-01"]

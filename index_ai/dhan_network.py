@@ -46,7 +46,6 @@ def fetch_public_ip(*, force: bool = False) -> str | None:
 
 def dhan_order_ip_whitelist_hint(public_ip: str | None = None) -> dict[str, Any]:
     ips = fetch_public_ips() if public_ip is None else {"ipv4": public_ip, "ipv6": None}
-    listed = [ip for ip in (ips.get("ipv4"), ips.get("ipv6")) if ip]
     primary = public_ip or ips.get("ipv4") or ips.get("ipv6")
     return {
         "required_for": "POST /orders (live MARKET entries and exits)",

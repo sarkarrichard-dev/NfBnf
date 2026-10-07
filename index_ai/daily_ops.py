@@ -182,6 +182,13 @@ def run_eod() -> dict[str, Any]:
     except Exception as exc:
         report["brain"] = {"trained": False, "reason": str(exc)[:200]}
 
+    try:  # keep the recorder from growing without limit (ticks past 60 days, the rest 400)
+        from index_ai.market_log import prune as prune_market_log
+
+        report["market_log_pruned_rows"] = prune_market_log()
+    except Exception as exc:
+        report["market_log_pruned_rows"] = f"failed: {str(exc)[:120]}"
+
     try:
         from index_ai.market_context.spread_calib import status as spread_status
 

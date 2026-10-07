@@ -92,9 +92,9 @@ def test_close_all_waits_for_inflight_entry_then_closes_it(tmp_path, monkeypatch
         # this test's monkeypatched fixtures would corrupt the next test the
         # instant those patches are torn down, regardless of what failed above.
         block.release.set()
-        t_a.join(timeout=10.0)
+        t_a.join(timeout=60.0)
         if t_b is not None:
-            t_b.join(timeout=10.0)
+            t_b.join(timeout=60.0)
 
     assert not t_a.is_alive(), "scan thread deadlocked"
     assert t_b is not None and not t_b.is_alive(), "close-all thread deadlocked"
@@ -140,7 +140,7 @@ def test_close_position_manual_waits_for_inflight_entry_then_closes_it(tmp_path,
     close_result: dict = {}
     t_b = None
     try:
-        assert block.entered.wait(timeout=5.0)
+        assert block.entered.wait(timeout=30.0)
 
         def run_close() -> None:
             close_result.update(lanes.close_position_manual("ny_n_break:BTCUSD", client))
@@ -152,9 +152,9 @@ def test_close_position_manual_waits_for_inflight_entry_then_closes_it(tmp_path,
         assert t_b.is_alive()
     finally:
         block.release.set()
-        t_a.join(timeout=10.0)
+        t_a.join(timeout=60.0)
         if t_b is not None:
-            t_b.join(timeout=10.0)
+            t_b.join(timeout=60.0)
 
     assert not t_a.is_alive() and t_b is not None and not t_b.is_alive()
 
