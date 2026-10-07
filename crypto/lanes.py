@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 from typing import Any
@@ -701,12 +702,28 @@ def _entry_features(strat: str, sym: str, frame, side: str) -> dict[str, Any]:
     return snap
 
 
+_ip_warned: dict[str, float] = {}
+
+
 def _live_wallet_usd(client: DeltaClient) -> float:
     try:
         bal = client.wallet() or []
         return sum(float(w.get("balance") or 0) for w in bal if isinstance(w, dict))
-    except Exception:
-        logger.warning("crypto live wallet read failed", exc_info=True)
+    except Exception as exc:
+        if getattr(exc, "code", None) == "ip_not_whitelisted_for_api_key":
+            # an ISP address change -- say so once an hour, with the address to add on
+            # Delta, instead of a traceback every scan
+            ip = (getattr(exc, "context", None) or {}).get("client_ip", "unknown")
+            now = time.monotonic()
+            if now - _ip_warned.get("t", -3600.0) >= 3600.0:
+                _ip_warned["t"] = now
+                logger.warning(
+                    "crypto live wallet read refused: Delta does not know this IP (%s) -- "
+                    "add it to the API key's whitelist on Delta",
+                    ip,
+                )
+        else:
+            logger.warning("crypto live wallet read failed", exc_info=True)
         return 0.0
 
 

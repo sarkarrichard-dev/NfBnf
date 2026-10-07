@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from pathlib import Path
 
 from dotenv import load_dotenv
 
-from index_ai.config import ENV_PATH, repair_env_access_token_line, update_env_values
+from index_ai.config import repair_env_access_token_line, update_env_values
 
 
 def test_repair_splits_multiline_jwt(tmp_path, monkeypatch) -> None:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from index_ai.ops_status import build_ops_status, preview_scan
+from index_ai.ops_status import build_ops_status
 
 
 def test_build_ops_status_shape() -> None:

@@ -409,15 +409,23 @@ def stats() -> dict[str, Any]:
         return {"enabled": enabled(), "error": str(exc)[:200]}
 
 
-def prune(days: int = RETENTION_DAYS) -> int:
-    """Drop rows older than ``days`` sessions. Returns rows removed."""
+def prune(days: int = RETENTION_DAYS, tick_days: int | None = None) -> int:
+    """Drop rows older than ``days`` sessions (ticks: ``tick_days``, default
+    MARKET_LOG_TICK_DAYS = 60 -- they are ~200 MB a day, 99% of the file). Returns rows
+    removed. Freed pages are reused by new rows, so the file stops growing; it does not
+    shrink until a manual VACUUM."""
     from datetime import timedelta
 
-    cutoff = (now_ist() - timedelta(days=days)).date().isoformat()
+    if tick_days is None:
+        tick_days = int(os.getenv("MARKET_LOG_TICK_DAYS", "60") or 60)
+    cutoffs = {
+        t: (now_ist() - timedelta(days=tick_days if t == "ticks" else days)).date().isoformat()
+        for t in ("observations", "decisions", "ticks", "chain")
+    }
     removed = 0
     try:
         with connect() as db:
-            for table in ("observations", "decisions", "ticks", "chain"):
+            for table, cutoff in cutoffs.items():
                 cur = db.execute(f"DELETE FROM {table} WHERE session < ?", (cutoff,))
                 removed += cur.rowcount or 0
     except Exception:

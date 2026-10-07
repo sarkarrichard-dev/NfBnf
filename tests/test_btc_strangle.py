@@ -245,3 +245,19 @@ def test_option_fee_is_capped_by_the_premium():
     assert option_fee_usd(850.0, 2.86) == pytest.approx(2.86 * OPTION_FEE_CAP * (1 + GST_ON_FEE))
     # a pricey leg: the notional rate (0.03%) is the smaller number
     assert option_fee_usd(850.0, 400.0) == pytest.approx(850.0 * 0.0003 * (1 + GST_ON_FEE))
+
+
+def test_ip_not_whitelisted_logs_one_clean_line_not_a_traceback(monkeypatch, caplog):
+    from crypto import lanes
+    from crypto.delta.client import DeltaError
+
+    class Client:
+        def wallet(self):
+            raise DeltaError("401", code="ip_not_whitelisted_for_api_key", context={"client_ip": "1.2.3.4"})
+
+    lanes._ip_warned.clear()
+    with caplog.at_level("WARNING"):
+        assert lanes._live_wallet_usd(Client()) == 0.0
+        assert lanes._live_wallet_usd(Client()) == 0.0  # second call inside the hour: silent
+    msgs = [r.getMessage() for r in caplog.records if "refused" in r.getMessage()]
+    assert len(msgs) == 1 and "1.2.3.4" in msgs[0] and not caplog.records[0].exc_info

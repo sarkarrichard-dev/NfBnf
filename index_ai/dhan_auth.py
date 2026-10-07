@@ -796,7 +796,7 @@ def renew_access_token(settings: DhanSettings) -> dict[str, Any]:
     client_id = str(data.get("dhanClientId") or cid)
     expiry = str(data.get("expiryTime") or "")
     if not expiry:
-        jwt_after = jwt_token_status(new_token)
+        jwt_token_status(new_token)
         exp = (_jwt_payload(new_token) or {}).get("exp")
         if isinstance(exp, (int, float)):
             from datetime import datetime, timezone
