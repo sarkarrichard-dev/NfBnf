@@ -363,6 +363,15 @@ CANDIDATES: dict[str, tuple[str, Direction, str]] = {
 }
 TRAIL_MULT = {"live_buy_lane_wide": 1.5}
 
+# Sell-stop width test (2026-10-08): the two best-behaved OI sell rules at several multiples of the
+# live index trail (NIFTY 40 / BANKNIFTY 100 / SENSEX 130 points). Same entries, only the stop moves.
+_SELL_STOP_MULTS = (0.5, 0.75, 1.5, 2.0, 3.0)
+for _base, _rule_name in (("oi_writing_spread", "writing"), ("oi_bias_spread", "bias")):
+    for _m in _SELL_STOP_MULTS:
+        _n = f"{_rule_name}_stop_x{_m:g}"
+        CANDIDATES[_n] = ("sell", CANDIDATES[_base][1], f"{_base} with the index trail at {_m:g}x the live width")
+        TRAIL_MULT[_n] = _m
+
 CANDIDATES.update(
     {
         "veto_pin_trendday": ("sell", _pin_split(True), "Pin-vetoed sell, only when max pain is following price (sell with the move)"),
@@ -379,7 +388,7 @@ CANDIDATES.update(
 # Evaluated only when explicitly requested via run(..., names=...) -- not by
 # the dashboard's GET /api/strategy-lab, which always calls run() with no
 # names and only ever exercises the candidates below.
-ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"} | {f"veto_{c}" for c in _VETO_NAMES} | {"veto_pin_trendday", "veto_pin_rangeday"})
+ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"} | {f"veto_{c}" for c in _VETO_NAMES} | {"veto_pin_trendday", "veto_pin_rangeday"} | {n for n in CANDIDATES if "_stop_x" in n})
 
 
 @dataclass
