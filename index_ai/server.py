@@ -1680,6 +1680,49 @@ def brain_status_api() -> dict[str, Any]:  # sync
     return status()
 
 
+@app.get("/api/brain/trades", include_in_schema=False)
+def brain_trades_api(limit: int = Query(25, ge=1, le=200)) -> dict[str, Any]:  # sync
+    """Trade brain (shadow): its TAKE/SKIP verdict on each placed trade next to the result."""
+    from index_ai import trade_brain
+    from index_ai.learning import recent_trades
+
+    trades = recent_trades(400)
+    rows = []
+    for t in trades:
+        b = (t.get("signal") or {}).get("brain")
+        if not b:
+            continue
+        rows.append(
+            {
+                "created_at": t.get("created_at"),
+                "instrument": t.get("instrument"),
+                "action": t.get("action"),
+                "status": t.get("status"),
+                "pnl": t.get("pnl"),
+                "verdict": b.get("verdict"),
+                "score": b.get("score"),
+                "reasons": b.get("reasons") or [],
+            }
+        )
+    from crypto import journal as crypto_journal
+
+    crypto_rows = [
+        {
+            "status": "CLOSED",
+            "pnl": r.get("pnl_usd"),
+            "signal": {"brain": (r.get("features") or {}).get("brain")},
+        }
+        for r in crypto_journal.recent(1000)
+        if (r.get("features") or {}).get("brain")
+    ]
+    return {
+        "enforcing": trade_brain.enforce(),
+        "report": trade_brain.brain_report(trades),
+        "crypto_report": trade_brain.brain_report(crypto_rows),
+        "rows": rows[:limit],
+    }
+
+
 @app.get("/api/brain/commentary", include_in_schema=False)
 async def brain_commentary_api(
     kind: str = Query("pre_open"), refresh: bool = Query(False)

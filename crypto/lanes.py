@@ -1023,6 +1023,18 @@ def _apply_entry(
         return
 
     snapshot = _entry_features(strat, sym, frame, side) if frame is not None else {}
+    try:  # trade brain (shadow): its take/skip read rides along on the journal row, blocks nothing
+        from index_ai import trade_brain
+
+        brain = trade_brain.assess_crypto(strat, sym, side)
+        if brain:
+            snapshot["brain"] = brain
+            if trade_brain.enforce() and not brain["take"]:
+                new_state["position"] = None
+                ev.update(event="wait", reason="brain: " + "; ".join(brain["reasons"])[:200])
+                return
+    except Exception:
+        logger.warning("trade brain failed", exc_info=True)
     g = ml_gate.check({"features": snapshot, "asset": sym})
     if not g["allowed"]:
         new_state["position"] = None

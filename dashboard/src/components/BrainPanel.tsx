@@ -21,6 +21,23 @@ type BrainStatus = {
   model_present?: boolean
 }
 
+type BrainTrade = {
+  created_at: string
+  instrument: string
+  action: string
+  status: string
+  pnl: number | null
+  verdict: 'TAKE' | 'SKIP'
+  score: number
+  reasons: string[]
+}
+type BrainTrades = {
+  enforcing: boolean
+  report: Record<'TAKE' | 'SKIP', { trades: number; wins: number; net: number }> & { note: string }
+  crypto_report?: Record<'TAKE' | 'SKIP', { trades: number; wins: number; net: number }>
+  rows: BrainTrade[]
+}
+
 type Commentary = {
   text?: string
   source?: string
@@ -44,6 +61,12 @@ export function BrainPanel() {
     queryKey: ['brain-commentary'],
     queryFn: () => api<Commentary>('/api/brain/commentary?kind=pre_open'),
     refetchInterval: usePollMs(300_000),
+  })
+
+  const tradeBrain = useQuery({
+    queryKey: ['brain-trades'],
+    queryFn: () => api<BrainTrades>('/api/brain/trades'),
+    refetchInterval: poll,
   })
 
   const train = useMutation({
@@ -144,6 +167,74 @@ export function BrainPanel() {
           </div>
         </div>
       ) : null}
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="text-xs uppercase tracking-wide text-slate-500">Trade brain</h4>
+          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+            {tradeBrain.data?.enforcing ? 'blocking SKIP trades' : 'shadow — records only, blocks nothing'}
+          </span>
+        </div>
+        <p className="text-sm text-slate-400">{tradeBrain.data?.report?.note ?? 'No verdicts yet.'}</p>
+        {tradeBrain.data ? (
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {(['TAKE', 'SKIP'] as const).flatMap((k) => [
+              [`${k} trades`, `${tradeBrain.data.report[k].trades} (${tradeBrain.data.report[k].wins} won)`],
+              [`${k} net`, rupees(tradeBrain.data.report[k].net)],
+            ]).map(([label, val]) => (
+              <StatTile key={label} label={label} value={val} />
+            ))}
+          </div>
+        ) : null}
+        {tradeBrain.data?.crypto_report &&
+        tradeBrain.data.crypto_report.TAKE.trades + tradeBrain.data.crypto_report.SKIP.trades > 0 ? (
+          <p className="text-xs text-slate-500">
+            Crypto (USD): TAKE {tradeBrain.data.crypto_report.TAKE.trades} trades,{' '}
+            {tradeBrain.data.crypto_report.TAKE.net >= 0 ? '+' : '-'}$
+            {Math.abs(tradeBrain.data.crypto_report.TAKE.net).toFixed(2)} · SKIP{' '}
+            {tradeBrain.data.crypto_report.SKIP.trades} trades,{' '}
+            {tradeBrain.data.crypto_report.SKIP.net >= 0 ? '+' : '-'}$
+            {Math.abs(tradeBrain.data.crypto_report.SKIP.net).toFixed(2)}
+          </p>
+        ) : null}
+        {tradeBrain.data?.rows?.length ? (
+          <div className="overflow-x-auto rounded-md border border-slate-800">
+            <table className="min-w-full text-xs">
+              <thead className="text-slate-500">
+                <tr className="border-b border-slate-800 [&>th]:px-3 [&>th]:py-2 [&>th]:text-left [&>th]:font-medium">
+                  <th>Time</th>
+                  <th>Index</th>
+                  <th>Trade</th>
+                  <th>Brain</th>
+                  <th>Why</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody className="font-mono">
+                {tradeBrain.data.rows.map((r, i) => (
+                  <tr key={i} className="border-b border-slate-800/60 align-top text-slate-300 [&>td]:px-3 [&>td]:py-1.5">
+                    <td className="tabular-nums text-slate-500">{r.created_at.slice(5, 16).replace('T', ' ')}</td>
+                    <td>{r.instrument}</td>
+                    <td>{r.action.replace(/_/g, ' ').toLowerCase()}</td>
+                    <td className={r.verdict === 'TAKE' ? 'text-[var(--up)]' : 'text-[var(--down)]'}>
+                      {r.verdict} ({r.score > 0 ? '+' : ''}
+                      {r.score})
+                    </td>
+                    <td className="max-w-[28rem] font-sans text-slate-400">{r.reasons.join('; ')}</td>
+                    <td
+                      className={`tabular-nums ${
+                        r.pnl == null ? 'text-slate-500' : r.pnl >= 0 ? 'text-[var(--up)]' : 'text-[var(--down)]'
+                      }`}
+                    >
+                      {r.pnl == null ? r.status.toLowerCase() : rupees(r.pnl)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </div>
 
       {commentary.data?.text ? (
         <div className="rounded-md border border-slate-800 bg-slate-900/40 p-3">

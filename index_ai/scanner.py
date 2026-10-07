@@ -150,6 +150,7 @@ _DECISION_EVENTS = frozenset(
         "skip_open_position",
         "skip_cooldown",
         "skip_entry_guard",
+        "skip_brain",
         "executed",
         "execute_blocked",
     }
@@ -861,6 +862,25 @@ async def _scan_index(
                 reason=guard_reason,
             )
             continue
+
+        # trade brain: one plain TAKE/SKIP read of the setup, stamped on the trade. Shadow mode
+        # (default) blocks nothing; TRADE_BRAIN_ENFORCE=true skips a SKIP verdict.
+        from index_ai import trade_brain
+
+        brain = await asyncio.to_thread(
+            trade_brain.assess_live, opp_signal, instrument_key, result.get("intraday_trend")
+        )
+        if brain:
+            opp_signal = {**opp_signal, "brain": brain}
+            if trade_brain.enforce() and not brain["take"]:
+                _log(
+                    "skip_brain",
+                    instrument=instrument_key,
+                    action=opp_action,
+                    lane=lane,
+                    reason="; ".join(brain["reasons"])[:300],
+                )
+                continue
 
         plan = ExecutionPlan(
             allowed=True,
