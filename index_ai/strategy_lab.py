@@ -31,6 +31,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import json
+import re as _re
 import math
 import sys
 from bisect import bisect_right
@@ -135,6 +136,64 @@ def _live_buy_tuned(sig: dict[str, Any]) -> int:
 
 
 EARLY_WINDOW = ("09:20", "10:45")  # the first ~90 min: the index actually moves
+
+
+# --- sell-lane gate audit (2026-10-08) -------------------------------------------------------
+# Every scan where the live sell lane said NO is in market_log.decisions with its reason. For each
+# gate category, "veto_<name>" sells the spread the lane was about to sell (direction read from the
+# reason, else the OI bias) on the recorded chain with the lab's exits. A gate whose ignored
+# signals would have LOST money is earning its place; one whose would have WON is costing money.
+_VETOES: list[tuple[str, Any, Any]] = [
+    ("pin", _re.compile(r"pinned near max pain"), None),
+    ("trend15", _re.compile(r"15m trend opposes the (bullish|bearish) credit"),
+     lambda m: 1 if m.group(1) == "bullish" else -1),
+    ("trend15", _re.compile(r"broke the 15m swing (low|high)"),
+     lambda m: 1 if m.group(1) == "low" else -1),
+    ("early15", _re.compile(r"too early in the session for a confirmed 15m"), None),
+    ("tape", _re.compile(r"5m tape is (DOWN|UP)"),
+     lambda m: 1 if m.group(1) == "DOWN" else -1),
+    ("tape", _re.compile(r"(bull-put|bear-call) credit blocked .{0,4}5m structure"),
+     lambda m: 1 if m.group(1) == "bull-put" else -1),
+    ("volume", _re.compile(r"volume .{0,60}(below gate|need .{0,3}0\.65|wait for partic)"), None),
+    ("breakout", _re.compile(r"(upside|downside) breakout holding|breakdown holding"),
+     lambda m: -1 if "upside" in m.group(0) else 1),
+]
+_VETO_NAMES = ("pin", "trend15", "early15", "tape", "volume", "breakout", "all")
+
+
+def _veto_of(reason: str) -> tuple[str | None, int | None]:
+    sell = reason.split("sell:", 1)[1] if "sell:" in reason else ""
+    for cat, rx, dirfn in _VETOES:
+        m = rx.search(sell)
+        if m:
+            return cat, (dirfn(m) if dirfn else None)
+    return None, None
+
+
+def _load_vetoes(instrument: str, session: str) -> list[tuple[pd.Timestamp, str, int | None]]:
+    out = []
+    try:
+        with market_log.connect() as db:
+            for ts, reason in db.execute(
+                "SELECT ts, reason FROM decisions WHERE session=? AND instrument=? AND event='no_trade'"
+                " AND reason LIKE '%sell:%' ORDER BY ts",
+                (session, instrument.upper()),
+            ):
+                cat, d = _veto_of(reason or "")
+                if cat:
+                    out.append((pd.Timestamp(ts), cat, d))
+    except Exception:
+        return []
+    return out
+
+
+def _veto_dir(category: str) -> Direction:
+    def rule(sig: dict[str, Any]) -> int:
+        if not sig.get("veto") or (category != "all" and sig["veto"] != category):
+            return 0
+        return int(sig.get("veto_dir") or 0)
+
+    return rule
 
 
 def _ema_dir(done: pd.DataFrame, ema20: pd.Series) -> int:
@@ -261,10 +320,17 @@ CANDIDATES: dict[str, tuple[str, Direction, str]] = {
 }
 TRAIL_MULT = {"live_buy_lane_wide": 1.5}
 
+CANDIDATES.update(
+    {
+        f"veto_{c}": ("sell", _veto_dir(c), f"Sells the spread the live lane refused because of the {c} gate")
+        for c in _VETO_NAMES
+    }
+)
+
 # Evaluated only when explicitly requested via run(..., names=...) -- not by
 # the dashboard's GET /api/strategy-lab, which always calls run() with no
 # names and only ever exercises the candidates below.
-ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"})
+ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"} | {f"veto_{c}" for c in _VETO_NAMES})
 
 
 @dataclass
@@ -526,6 +592,7 @@ def signals(
     ``live_buy`` is a lazy callable (one evaluate_buy_signal call costs about
     15 ms) -- only run_session's on-demand live_buy_lane* candidates call it."""
     bars = _bars_5m(instrument, session)
+    vetoes = _load_vetoes(instrument, session)
     ema20 = bars["close"].ewm(span=20, adjust=False, min_periods=6).mean() if len(bars) else bars
     ctx: dict[str, Any] = {}
     out: list[dict[str, Any] | None] = [None]
@@ -533,6 +600,13 @@ def signals(
         sig = oi_signals.read(snaps[0][1], snap, session)
         done = bars[bars["end"] <= pd.Timestamp(ts)] if len(bars) else bars
         sig["ts"] = ts
+        tsp = pd.Timestamp(ts)
+        near = [v for v in vetoes if timedelta(0) <= tsp - v[0] <= timedelta(seconds=200)]
+        sig["veto"], sig["veto_dir"] = None, 0
+        if near:
+            _, cat, d = near[-1]
+            sig["veto"] = cat
+            sig["veto_dir"] = d if d else _bias(sig)
         sig["ema_dir"] = _ema_dir(done, ema20)
         sig["bar_dir"] = (
             int(np.sign(float(done.iloc[-1]["close"]) - float(done.iloc[-1]["open"])))
