@@ -46,6 +46,7 @@ from index_ai import candle_cache, market_log
 from index_ai.charges import leg_charge_rupees
 from index_ai.config import candle_interval_minutes
 from index_ai.instruments import get_instrument, market_lot_size
+from index_ai.market_context.oi_flow import max_pain
 from index_ai.options_oi import analyze_option_chain
 from index_ai.strategies import oi_signals
 from index_ai.strategies.buy_strategy import evaluate_buy_signal
@@ -187,6 +188,48 @@ def _load_vetoes(instrument: str, session: str) -> list[tuple[pd.Timestamp, str,
     return out
 
 
+def _max_pain_of(snap: oi_signals.Snapshot) -> float | None:
+    b = oi_signals._oi_by_side(snap)
+    try:
+        return max_pain(
+            {
+                k: {"ce": {"oi": b["CE"].get(k, 0)}, "pe": {"oi": b["PE"].get(k, 0)}}
+                for k in b["CE"].keys() | b["PE"].keys()
+            }
+        )
+    except Exception:
+        return None
+
+
+def _mp_follow(first: oi_signals.Snapshot, now: oi_signals.Snapshot) -> int:
+    """+1 / -1 when spot has moved up / down since the open AND max pain has moved the same way by
+    at least 0.1% of spot (max pain "following" price: a trend day, where the pin veto misfires);
+    0 otherwise."""
+    spot0, spot1 = float(first[0]["spot"] or 0), float(now[0]["spot"] or 0)
+    mp0, mp1 = _max_pain_of(first), _max_pain_of(now)
+    if not (spot0 and spot1 and mp0 and mp1):
+        return 0
+    ds, dm = spot1 - spot0, mp1 - mp0
+    if ds * dm > 0 and abs(dm) >= 0.001 * spot1:
+        return 1 if ds > 0 else -1
+    return 0
+
+
+def _pin_split(follow: bool) -> Direction:
+    """The pin veto, split by whether max pain is following price. On a following (trend) day sell
+    WITH the move; otherwise the OI bias, as before."""
+
+    def rule(sig: dict[str, Any]) -> int:
+        if sig.get("veto") != "pin":
+            return 0
+        mf = int(sig.get("mp_follow") or 0)
+        if follow:
+            return mf
+        return int(sig.get("veto_dir") or 0) if mf == 0 else 0
+
+    return rule
+
+
 def _veto_dir(category: str) -> Direction:
     def rule(sig: dict[str, Any]) -> int:
         if not sig.get("veto") or (category != "all" and sig["veto"] != category):
@@ -322,6 +365,12 @@ TRAIL_MULT = {"live_buy_lane_wide": 1.5}
 
 CANDIDATES.update(
     {
+        "veto_pin_trendday": ("sell", _pin_split(True), "Pin-vetoed sell, only when max pain is following price (sell with the move)"),
+        "veto_pin_rangeday": ("sell", _pin_split(False), "Pin-vetoed sell, only when max pain is NOT following price"),
+    }
+)
+CANDIDATES.update(
+    {
         f"veto_{c}": ("sell", _veto_dir(c), f"Sells the spread the live lane refused because of the {c} gate")
         for c in _VETO_NAMES
     }
@@ -330,7 +379,7 @@ CANDIDATES.update(
 # Evaluated only when explicitly requested via run(..., names=...) -- not by
 # the dashboard's GET /api/strategy-lab, which always calls run() with no
 # names and only ever exercises the candidates below.
-ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"} | {f"veto_{c}" for c in _VETO_NAMES})
+ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"} | {f"veto_{c}" for c in _VETO_NAMES} | {"veto_pin_trendday", "veto_pin_rangeday"})
 
 
 @dataclass
@@ -602,6 +651,7 @@ def signals(
         sig["ts"] = ts
         tsp = pd.Timestamp(ts)
         near = [v for v in vetoes if timedelta(0) <= tsp - v[0] <= timedelta(seconds=200)]
+        sig["mp_follow"] = _mp_follow(snaps[0][1], snap)
         sig["veto"], sig["veto_dir"] = None, 0
         if near:
             _, cat, d = near[-1]

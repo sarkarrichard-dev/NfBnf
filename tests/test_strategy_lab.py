@@ -501,3 +501,16 @@ def test_live_buy_wrappers_pass_the_right_params():
     assert captured["v"] is False
     strategy_lab._live_buy_tuned(sig)
     assert captured["v"] is True
+
+
+def test_max_pain_following_price_flags_a_trend_day():
+    from index_ai import strategy_lab as L
+
+    def snap(spot, ce, pe):
+        return [{"spot": spot, "opt_type": "CE", "strike": k, "oi": v} for k, v in ce.items()] + [
+            {"spot": spot, "opt_type": "PE", "strike": k, "oi": v} for k, v in pe.items()
+        ]
+
+    a = snap(22500, {22500: 100, 22600: 300}, {22400: 300, 22500: 100})
+    b = snap(22700, {22700: 100, 22800: 300}, {22600: 300, 22700: 100})
+    assert L._mp_follow(a, b) == 1 and L._mp_follow(a, a) == 0
