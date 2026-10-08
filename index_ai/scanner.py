@@ -650,13 +650,13 @@ async def _price_and_close_shadows(rows: list[dict[str, Any]], reason: str) -> N
     for r in rows:
         try:
             if str(r.get("opened_at") or "")[:10] != today:
-                sell_shadow.close_shadow(r["trade_id"], None, "stale (different day)", now_ist_iso())
+                sell_shadow.close_shadow(r["sid"], None, "stale (different day)", now_ist_iso())
                 continue
             client = DhanClient(settings().dhan)
             mtm, _, _ = await asyncio.to_thread(
                 compute_credit_mtm, r.get("option") or {}, client, instrument_key=r["instrument"]
             )
-            sell_shadow.close_shadow(r["trade_id"], mtm, reason, now_ist_iso())
+            sell_shadow.close_shadow(r["sid"], mtm, reason, now_ist_iso())
         except Exception as exc:
             _log("shadow_price_error", instrument=r.get("instrument"), error=_friendly_error(exc))
 

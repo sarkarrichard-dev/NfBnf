@@ -38,16 +38,12 @@ type BrainTrades = {
   rows: BrainTrade[]
 }
 
+type ShadowMult = { mult: number; trades: number; real_gross: number; shadow_gross: number; diff: number }
 type SellShadow = {
   enabled: boolean
-  mult: number
   open: number
-  trades: number
-  real_gross: number
-  shadow_gross: number
-  diff: number
   note: string
-  rows: { trade_id: string; instrument: string; action: string; opened_at: string; real: number; shadow: number; diff: number; exit_reason: string }[]
+  mults: Record<string, ShadowMult>
 }
 
 type Commentary = {
@@ -258,7 +254,7 @@ export function BrainPanel() {
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="text-xs uppercase tracking-wide text-slate-500">
-              Wider sell stop ({shadow.data.mult}x) — paper test
+              Wider sell stops — paper test
             </h4>
             <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
               {shadow.data.enabled ? 'running beside the real trades' : 'switched off'}
@@ -266,14 +262,14 @@ export function BrainPanel() {
           </div>
           <p className="text-sm text-slate-400">{shadow.data.note}</p>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ['Paired trades', `${shadow.data.trades} (${shadow.data.open} still open)`],
-              ['Real stop, gross', rupees(shadow.data.real_gross)],
-              ['Wider stop, gross', rupees(shadow.data.shadow_gross)],
-              ['Wider minus real', rupees(shadow.data.diff)],
-            ].map(([label, val]) => (
-              <StatTile key={label} label={label} value={val} />
+            {Object.values(shadow.data.mults).map((m) => (
+              <StatTile
+                key={m.mult}
+                label={`${m.mult >= 10 ? 'Hold to close' : `${m.mult}x stop`} vs real (${m.trades} trades)`}
+                value={`${rupees(m.shadow_gross)} vs ${rupees(m.real_gross)}`}
+              />
             ))}
+            <StatTile label="Still open" value={String(shadow.data.open)} />
           </div>
         </div>
       ) : null}

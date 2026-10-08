@@ -11,7 +11,7 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setattr(ss, "_loaded", False)
     ss._live.clear()
     monkeypatch.setenv("SELL_SHADOW_STOP", "true")
-    monkeypatch.setenv("SELL_SHADOW_STOP_MULT", "1.5")
+    monkeypatch.setenv("SELL_SHADOW_STOP_MULTS", "1.5")
 
 
 def test_the_wider_stop_survives_a_dip_the_live_stop_would_not_and_fires_once():
@@ -37,8 +37,8 @@ def test_off_switch_and_wrong_actions_open_nothing(monkeypatch):
 
 def test_report_pairs_the_shadow_with_the_real_trade():
     ss.open_shadow("t5", "NIFTY", "SELL_BULL_PUT_SPREAD", 22500.0, {}, "2026-10-08T10:00:00")
-    ss.close_shadow("t5", 800.0, "wider stop hit", "z")
-    r = ss.report([{"id": "t5", "pnl": -300.0, "status": "CLOSED"}])
+    ss.close_shadow("t5@1.5", 800.0, "wider stop hit", "z")
+    r = ss.report([{"id": "t5", "pnl": -300.0, "status": "CLOSED"}])["mults"]["1.5"]
     assert r["trades"] == 1 and r["shadow_gross"] == 800.0 and r["real_gross"] == -300.0 and r["diff"] == 1100.0
     assert ss.open_shadows() == []
 
@@ -65,3 +65,13 @@ def test_the_tick_feed_hands_a_crossed_shadow_to_the_pricer(monkeypatch):
 
     asyncio.run(run())
     assert seen == [("t6", "wider stop hit")]
+
+
+def test_default_runs_three_shadows_per_trade_including_hold_to_close(monkeypatch):
+    monkeypatch.delenv("SELL_SHADOW_STOP_MULTS", raising=False)
+    monkeypatch.delenv("SELL_SHADOW_STOP_MULT", raising=False)
+    ss.open_shadow("t7", "NIFTY", "SELL_BULL_PUT_SPREAD", 22500.0, {}, "2026-10-08T10:00:00")
+    assert sorted(r["mult"] for r in ss.open_shadows()) == [1.5, 3.0, 10.0]
+    # a 200-pt drop crosses the 1.5x (60) and 3x (120) stops but not the 10x (400) one
+    hits = ss.on_tick("NIFTY", 22300.0)
+    assert sorted(r["mult"] for r in hits) == [1.5, 3.0]
