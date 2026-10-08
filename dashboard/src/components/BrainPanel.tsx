@@ -38,6 +38,18 @@ type BrainTrades = {
   rows: BrainTrade[]
 }
 
+type SellShadow = {
+  enabled: boolean
+  mult: number
+  open: number
+  trades: number
+  real_gross: number
+  shadow_gross: number
+  diff: number
+  note: string
+  rows: { trade_id: string; instrument: string; action: string; opened_at: string; real: number; shadow: number; diff: number; exit_reason: string }[]
+}
+
 type Commentary = {
   text?: string
   source?: string
@@ -66,6 +78,12 @@ export function BrainPanel() {
   const tradeBrain = useQuery({
     queryKey: ['brain-trades'],
     queryFn: () => api<BrainTrades>('/api/brain/trades'),
+    refetchInterval: poll,
+  })
+
+  const shadow = useQuery({
+    queryKey: ['sell-shadow'],
+    queryFn: () => api<SellShadow>('/api/sell-shadow'),
     refetchInterval: poll,
   })
 
@@ -235,6 +253,30 @@ export function BrainPanel() {
           </div>
         ) : null}
       </div>
+
+      {shadow.data ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-xs uppercase tracking-wide text-slate-500">
+              Wider sell stop ({shadow.data.mult}x) — paper test
+            </h4>
+            <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+              {shadow.data.enabled ? 'running beside the real trades' : 'switched off'}
+            </span>
+          </div>
+          <p className="text-sm text-slate-400">{shadow.data.note}</p>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ['Paired trades', `${shadow.data.trades} (${shadow.data.open} still open)`],
+              ['Real stop, gross', rupees(shadow.data.real_gross)],
+              ['Wider stop, gross', rupees(shadow.data.shadow_gross)],
+              ['Wider minus real', rupees(shadow.data.diff)],
+            ].map(([label, val]) => (
+              <StatTile key={label} label={label} value={val} />
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {commentary.data?.text ? (
         <div className="rounded-md border border-slate-800 bg-slate-900/40 p-3">

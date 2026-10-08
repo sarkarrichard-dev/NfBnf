@@ -1723,6 +1723,15 @@ def brain_trades_api(limit: int = Query(25, ge=1, le=200)) -> dict[str, Any]:  #
     }
 
 
+@app.get("/api/sell-shadow", include_in_schema=False)
+def sell_shadow_api() -> dict[str, Any]:  # sync
+    """Wider-stop paper test: the shadow (1.5x trail) vs the real sell trades, gross P&L."""
+    from index_ai import sell_shadow
+    from index_ai.learning import recent_trades
+
+    return sell_shadow.report([t for t in recent_trades(600) if str(t.get("status")) == "CLOSED"])
+
+
 @app.get("/api/brain/commentary", include_in_schema=False)
 async def brain_commentary_api(
     kind: str = Query("pre_open"), refresh: bool = Query(False)

@@ -34,6 +34,7 @@ from index_ai.chart_live import fetch_supertrend_snapshot
 from index_ai.planner import plan_instrument
 from index_ai.risk import kill_switch_state
 from index_ai.strategies.credit_spread import is_credit_option
+from index_ai import sell_shadow
 from index_ai.mtm import enrich_open_trade_mtm
 from index_ai.position_exits import (
     is_intraday_stale_open,
@@ -505,6 +506,14 @@ def on_index_tick(pkt: dict[str, Any]) -> None:
     px = float(pkt.get("ltp") or 0)
     if not key or px <= 0:
         return
+    hits = sell_shadow.on_tick(key, px)  # wider-stop paper shadows (never touches a real order)
+    if hits:
+        try:
+            asyncio.get_running_loop().create_task(
+                _price_and_close_shadows(hits, "wider stop hit")
+            )
+        except RuntimeError:
+            pass
     hi, lo = _tick_extremes.get(key, [px, px])
     _tick_extremes[key] = [max(hi, px), min(lo, px)]
     for spec in _tick_stops.get(key, ()):
@@ -632,6 +641,26 @@ async def _check_trails_locked(
     _tick_extremes.clear()
 
 
+async def _price_and_close_shadows(rows: list[dict[str, Any]], reason: str) -> None:
+    """Price each wider-stop shadow once from live option quotes and record it. Paper-only, read-only
+    on the broker; a failure leaves the shadow for the square-off to price. Never raises."""
+    from index_ai.strategies.credit_spread import compute_credit_mtm
+
+    today = today_ist_date()
+    for r in rows:
+        try:
+            if str(r.get("opened_at") or "")[:10] != today:
+                sell_shadow.close_shadow(r["trade_id"], None, "stale (different day)", now_ist_iso())
+                continue
+            client = DhanClient(settings().dhan)
+            mtm, _, _ = await asyncio.to_thread(
+                compute_credit_mtm, r.get("option") or {}, client, instrument_key=r["instrument"]
+            )
+            sell_shadow.close_shadow(r["trade_id"], mtm, reason, now_ist_iso())
+        except Exception as exc:
+            _log("shadow_price_error", instrument=r.get("instrument"), error=_friendly_error(exc))
+
+
 async def _square_off_open(client: DhanClient, cfg: AppSettings) -> None:
     open_list = open_trades_for_mode(cfg.risk.trading_mode)
     prices = await _fetch_index_prices(client, open_list=open_list)
@@ -645,6 +674,7 @@ async def _square_off_open(client: DhanClient, cfg: AppSettings) -> None:
             index_price=prices.get(key),
         )
         await asyncio.sleep(TRAIL_INDEX_GAP_SECONDS)
+    await _price_and_close_shadows(sell_shadow.open_shadows(), "End-of-session square-off (IST)")
 
 
 async def _run_market_context_if_due() -> None:
@@ -890,6 +920,15 @@ async def _scan_index(
             signal=opp_signal,
         )
         exec_result = await asyncio.to_thread(execute_plan, plan, cfg, client)
+        if exec_result.get("trade_id") and lane == "sell" and cfg.risk.trading_mode == "PAPER":
+            sell_shadow.open_shadow(
+                str(exec_result["trade_id"]),
+                instrument_key,
+                opp_action,
+                float(opp_signal.get("price") or 0),
+                opp.get("option") or {},
+                now_ist_iso(),
+            )
         if exec_result.get("trade_id"):
             _state.executions += 1
             _state.last_error = None
