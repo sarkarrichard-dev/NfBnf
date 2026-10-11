@@ -22,6 +22,12 @@ type OpsStatus = {
     executions?: number
     last_cycle_at_ist?: string
     last_error?: string
+    data_health?: {
+      scan_every_s?: number
+      scan_age_s?: Record<string, number>
+      tick_age_s?: number | null
+      errors_today?: Record<string, number>
+    }
     open_trades_paper?: number
     open_trades_live?: number
   }
@@ -132,6 +138,20 @@ export const OperationsPanel = memo(function OperationsPanel() {
         {scanner?.executions != null ? ` · ${scanner.executions} algo entries` : ''}
         {scanner?.last_cycle_at_ist ? ` · last cycle ${scanner.last_cycle_at_ist}` : ''}
       </p>
+      {scanner?.data_health ? (
+        <p className="mb-2 text-xs text-cyan-200/50">
+          Data: scans every {scanner.data_health.scan_every_s}s
+          {Object.entries(scanner.data_health.scan_age_s ?? {}).map(
+            ([k, v]) => ` · ${k} ${Math.round(v)}s ago`,
+          )}
+          {scanner.data_health.tick_age_s != null ? ` · ticks ${scanner.data_health.tick_age_s}s ago` : ' · ticks off'}
+          {Object.keys(scanner.data_health.errors_today ?? {}).length
+            ? ` · errors today: ${Object.entries(scanner.data_health.errors_today ?? {})
+                .map(([k, v]) => `${v} ${k}`)
+                .join(', ')}`
+            : ' · no errors today'}
+        </p>
+      ) : null}
 
       <div className="mb-3 flex flex-wrap gap-2">
         {['NIFTY', 'BANKNIFTY', 'SENSEX'].map((inst) => (

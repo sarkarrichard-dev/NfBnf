@@ -75,3 +75,4 @@ def test_default_runs_three_shadows_per_trade_including_hold_to_close(monkeypatc
     # a 200-pt drop crosses the 1.5x (60) and 3x (120) stops but not the 10x (400) one
     hits = ss.on_tick("NIFTY", 22300.0)
     assert sorted(r["mult"] for r in hits) == [1.5, 3.0]
+

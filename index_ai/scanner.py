@@ -45,10 +45,26 @@ from index_ai.trailing import evaluate_open_trade
 
 _log_py = logging.getLogger(__name__)
 _health = ScanHealth()
+# data health (shown on the Operations tab): when each index last scanned OK, and today's error counts
+_scan_ok_at: dict[str, float] = {}
+_errors_today: dict[str, Any] = {"day": "", "counts": {}}
+_ERROR_EVENTS = frozenset(
+    {"scan_error", "trail_check_error", "stage_error", "rate_limited", "supertrend_refresh_error", "shadow_price_error"}
+)
 
 SCAN_INTERVAL_SECONDS = 90
 COOLDOWN_MINUTES = 20
 INDEX_SCAN_GAP_SECONDS = 5
+# 2026-10-11 (owner: "not getting information from Dhan quick enough"): a full cycle took ~2m15s, of which
+# the index scans were ~20 s of Dhan calls (4 per index: candles, expiry list, 2 option chains) -- the rest
+# was the slow stages (futures paper, spread sampling, reconcile) and a fixed 90 s sleep. The index scans
+# now run on their own clock so a decision sees data at most INDEX_SCAN_INTERVAL_SECONDS + ~20 s old.
+# INDEX_SCAN_OWN_LOOP=false restores the single combined loop.
+INDEX_SCAN_INTERVAL_SECONDS = max(15, int(os.getenv("INDEX_SCAN_INTERVAL_SECONDS", "30")))
+
+
+def _own_scan_loop() -> bool:
+    return os.getenv("INDEX_SCAN_OWN_LOOP", "true").strip().lower() not in {"0", "false", "no", "off"}
 # Indices scanned concurrently. Dhan rate-limits per second, so keep this small;
 # 2-3 covers the configured universe in one round instead of N serial rounds.
 # 1 = one index at a time, the same Dhan request pattern as when scans blocked
@@ -176,7 +192,23 @@ def _record_decision(event: str, fields: dict[str, Any]) -> None:
     )
 
 
+def _count_error(event: str, fields: dict[str, Any]) -> None:
+    day = today_ist_date()
+    if _errors_today["day"] != day:
+        _errors_today.update(day=day, counts={})
+    text = str(fields.get("error") or "").lower()
+    kind = (
+        "rate limit" if "rate limit" in text or "429" in text
+        else "internet/DNS" if any(w in text for w in ("getaddrinfo", "unreachable", "connect", "network"))
+        else "timeout" if "timeout" in text
+        else "other"
+    )
+    _errors_today["counts"][kind] = _errors_today["counts"].get(kind, 0) + 1
+
+
 def _log(event: str, **fields: Any) -> None:
+    if event in _ERROR_EVENTS:
+        _count_error(event, fields)
     entry = {"at": now_ist_iso(), "at_ist": market_status()["now_ist"], "event": event, **fields}
     _state.events.appendleft(entry)
     if event in _DECISION_EVENTS and fields.get("instrument"):
@@ -185,6 +217,22 @@ def _log(event: str, **fields: Any) -> None:
         _log_py.info("%s | %s", event, " · ".join(f"{k}={v}" for k, v in fields.items()))
     else:
         _log_py.info("%s", event)
+
+
+def _data_health() -> dict[str, Any]:
+    now = time.monotonic()
+    try:
+        from index_ai import tick_feed
+
+        tick_age = tick_feed.status().get("seconds_since_last_tick")
+    except Exception:
+        tick_age = None
+    return {
+        "scan_every_s": INDEX_SCAN_INTERVAL_SECONDS if _own_scan_loop() else SCAN_INTERVAL_SECONDS,
+        "scan_age_s": {k: round(now - v, 1) for k, v in _scan_ok_at.items()},
+        "tick_age_s": tick_age,
+        "errors_today": dict(_errors_today["counts"]) if _errors_today["day"] == today_ist_date() else {},
+    }
 
 
 def scanner_status() -> dict[str, Any]:
@@ -203,6 +251,7 @@ def scanner_status() -> dict[str, Any]:
         "cycles": _state.cycles,
         "executions": _state.executions,
         "scan_interval_seconds": SCAN_INTERVAL_SECONDS,
+        "data_health": _data_health(),
         "indices": list(configured_index_keys()),
         "indices_skipped": list(unconfigured_index_keys()),
         "kill_switch": ks,
@@ -765,6 +814,7 @@ async def _scan_index(
     if result.get("error"):
         _log("scan_skip", instrument=instrument_key, reason=result["error"])
         return
+    _scan_ok_at[instrument_key] = time.monotonic()
 
     signal_data = result.get("signal") or {}
     buy_data = result.get("buy_signal") or {}
@@ -1096,7 +1146,7 @@ async def _run_loop() -> None:
                     lambda: _square_off_open(client, cfg),
                     on_error=_stage_failed,
                 )
-            else:
+            elif not _own_scan_loop():
                 keys = [k for k in configured_index_keys()]
                 await run_stage(
                     _health,
@@ -1129,6 +1179,54 @@ async def _run_loop() -> None:
         await asyncio.sleep(backoff if rate_limited else SCAN_INTERVAL_SECONDS)
 
 
+async def _index_scan_loop() -> None:
+    """The index scans on their own fast clock (see INDEX_SCAN_INTERVAL_SECONDS). Same gates as the
+    combined loop: market open, Dhan ready, not auth-blocked, kill switch clear, outside the square-off
+    window. Entries still pass the open-position and cooldown checks inside _scan_index."""
+    if not _own_scan_loop():
+        return
+    while _state.running:
+        wait = float(INDEX_SCAN_INTERVAL_SECONDS)
+        try:
+            cfg = settings()
+            if (
+                cfg.dhan.ready
+                and not _state.auth_blocked
+                and is_market_open()
+                and not is_square_off_window()
+                and not kill_switch_state(cfg.risk)["active"]
+            ):
+                client = DhanClient(cfg.dhan)
+                entries_ok = is_trading_entries_allowed()
+                keys = list(configured_index_keys())
+
+                def _failed(name: str, exc: BaseException) -> None:
+                    _note_auth_failure(exc)
+                    _log("stage_error", stage=name, error=_friendly_error(exc))
+
+                await run_stage(
+                    _health,
+                    "index_scans",
+                    lambda: gather_limited(
+                        [
+                            (lambda k=k: _scan_index(client, cfg, k, allow_entries=entries_ok))
+                            for k in keys
+                        ],
+                        limit=INDEX_SCAN_CONCURRENCY,
+                    ),
+                    timeout=SCAN_INTERVAL_SECONDS,
+                    on_error=_failed,
+                )
+        except asyncio.CancelledError:
+            raise
+        except DhanRateLimitError as exc:
+            _log("rate_limited", error=str(exc))
+            wait = float(min(180, INDEX_SCAN_INTERVAL_SECONDS * 3))
+        except Exception as exc:
+            _log("stage_error", stage="index_scan_loop", error=_friendly_error(exc))
+        await asyncio.sleep(wait)
+
+
 async def _fast_trail_loop() -> None:
     """Re-price open positions and run their stop/trail every
     TRAIL_FAST_SECONDS while the market is open. The heavier Supertrend
@@ -1157,6 +1255,7 @@ async def start_scanner() -> dict[str, Any]:
     _state.started_at = now_ist_iso()
     _task = asyncio.create_task(_run_loop())
     _trail_tasks.append(asyncio.create_task(_fast_trail_loop()))
+    _trail_tasks.append(asyncio.create_task(_index_scan_loop()))
     return scanner_status()
 
 

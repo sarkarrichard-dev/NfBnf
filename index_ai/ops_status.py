@@ -203,6 +203,7 @@ def build_ops_status() -> dict[str, Any]:
             "executions": auto.get("executions"),
             "last_cycle_at_ist": auto.get("last_cycle_at_ist"),
             "last_error": auto.get("last_error"),
+            "data_health": auto.get("data_health"),
             "last_execute_block": last_block,
             "position_mode": auto.get("position_mode"),
             "open_trades_paper": auto.get("open_trades_paper"),

@@ -21,6 +21,14 @@ from index_ai.instruments import IndexInstrument
 # Dhan documents ~3 req/s for some feeds; stay conservative to avoid 429/805.
 _MIN_REQUEST_INTERVAL_SEC = 0.65
 _MAX_RETRIES = 4
+# Read-only data calls normally answer in 1-4 s; a 25 s wait x 4 retries is what stalled a scan when the
+# connection half-died. Order endpoints keep the long wait (a slow ack must not be treated as a failure).
+_DATA_TIMEOUT_SEC = 12
+_ORDER_TIMEOUT_SEC = 25
+
+
+def _timeout_for(path: str) -> int:
+    return _ORDER_TIMEOUT_SEC if path.startswith(("/orders", "/super", "/forever", "/positions")) else _DATA_TIMEOUT_SEC
 
 
 class _RateLimiter:
@@ -127,7 +135,7 @@ class DhanClient:
         for attempt in range(_MAX_RETRIES):
             _limiter.wait()
             try:
-                with httpx.Client(timeout=25, transport=self._transport) as client:
+                with httpx.Client(timeout=_timeout_for(path), transport=self._transport) as client:
                     headers = self._headers(path)
                     if http_method == "GET":
                         response = client.get(url, headers=headers)
