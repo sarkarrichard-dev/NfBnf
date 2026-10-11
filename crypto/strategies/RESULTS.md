@@ -358,3 +358,26 @@ O1>K2 test). Both ports are research only, not wired.
 - Before costs: SMC swing flips +136 and order-block retests +235 (about $0.15-0.46 per trade), AlphaTrend
   -538 to -2,881. The costs of $1.58 a trade turn the small SMC positives into losses.
 - AlphaTrend loses in both halves of the history on every coin. No variant is profitable at 5m.
+
+## Crypto trail width and regime filters (2026-10-11)
+
+Complaint: "the trailing does not work, the profits wash out". Replayed the 274 closed perp trades since
+2026-09-10 (gold excluded) on 5m candles (`research/crypto_trail_replay.py`) in two stretches:
+
+| Stretch | Real net | Current 1.6% trail | 1.0% trail | 1.6% + breakeven lock at +15% |
+|---|---|---|---|---|
+| Trending, closed 09-10..09-24 (141 trades) | +$328 | **+$221** | −$186 | +$125 |
+| Choppy, closed since 09-25 (133 trades) | −$195 | −$214 | **−$148** | −$166 |
+| Both (274) | +$133 | +$7 | −$334 | −$41 |
+
+No trail setting wins in both: the narrower one helps in chop and costs far more in the trending week.
+A default change to 1.0% was made and reverted (config untouched).
+
+Regime filters (`research/crypto_regime_study.py`), read from the coin's 1h candles at entry:
+- 1h efficiency ratio (24 bars): in the trending week the LOW-trend bucket was the best (+$118 on 36 trades);
+  in the chop stretch it lost. No consistent cut.
+- 1h ADX(14): the 20-25 bucket was the best in the trending week (+$174) and the worst in chop (−$239).
+- Trade side vs the coin's own 4h move: WITH the move +$261 (trend wk) and −$288 (chop); AGAINST it +$67 and
+  +$93 (56 trades in total, +$160). The only read that was positive in both stretches -- too thin to build on.
+Verdict: crypto results swing with the market regime and none of these reads separates winners from losers
+across both. No filter built.
