@@ -435,6 +435,60 @@ def crypto_live_pair_table() -> list[dict[str, Any]]:
     return out
 
 
+def crypto_forward_check(window_days: int = 21, today: str | None = None) -> dict[str, Any]:
+    """The honest go-live number: pick the (strategy, coin) pairs the platform's own rule would have
+    picked using ONLY trades closed before the last ``window_days`` days, then score them on the trades
+    since. Judging pairs on the same data that chose them flatters them (2026-10-11: the all-time view
+    showed +$497 for the eligible pairs; the out-of-sample view since Sept 25 showed +$42)."""
+    import datetime as dt
+
+    from crypto.journal import JOURNAL_PATH
+
+    day = dt.date.fromisoformat(today) if today else dt.datetime.now().date()
+    cut = (day - dt.timedelta(days=window_days)).isoformat()
+    ready = {r["strategy"] for r in crypto_live_readiness() if r["ready"]}
+    pre: dict[tuple[str, str], list[float]] = defaultdict(list)
+    post: list[dict[str, Any]] = []
+    if JOURNAL_PATH.is_file():
+        for line in JOURNAL_PATH.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if str(r.get("mode") or "paper").lower() != "paper" or r.get("pnl_usd") is None:
+                continue
+            if r.get("strategy") not in ready or r.get("asset") in ("PAXGUSD", "XAUTUSD"):
+                continue
+            key = (r["strategy"], r["asset"])
+            when = str(r.get("closed_at") or "")[:10]
+            if when < cut:
+                pre[key].append(float(r["pnl_usd"]))
+            else:
+                post.append({"key": key, "pnl": float(r["pnl_usd"]), "day": when})
+    chosen = {k for k, v in pre.items() if len(v) >= CRYPTO_PAIR_MIN_TRADES and sum(v) > 0}
+    mine = [p for p in post if p["key"] in chosen]
+    rest = [p for p in post if p["key"] not in chosen]
+    net = round(sum(p["pnl"] for p in mine), 2)
+    wins = sum(p["pnl"] > 0 for p in mine)
+    verdict = (
+        "too few trades yet" if len(mine) < 20
+        else "forward-positive" if net > 0
+        else "forward-negative"
+    )
+    return {
+        "window_days": window_days,
+        "since": cut,
+        "pairs_picked_before": sorted(f"{s}:{c}" for s, c in chosen),
+        "trades": len(mine),
+        "wins": wins,
+        "net_usd": net,
+        "days": len({p["day"] for p in mine}),
+        "others_net_usd": round(sum(p["pnl"] for p in rest), 2),
+        "others_trades": len(rest),
+        "verdict": verdict,
+    }
+
+
 def _usd_text(v: float) -> str:
     return f"-${abs(v):.2f}" if v < 0 else f"${v:.2f}"
 

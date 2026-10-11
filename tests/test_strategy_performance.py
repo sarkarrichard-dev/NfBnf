@@ -256,3 +256,30 @@ def test_crypto_rows_unaffected_by_since(tmp_path, monkeypatch):
     no_since = sp.strategy_scorecard()["crypto"]
     with_since = sp.strategy_scorecard(since="2026-10-01")["crypto"]
     assert no_since == with_since
+
+
+def test_forward_check_scores_pairs_only_on_trades_after_they_were_picked(tmp_path, monkeypatch):
+    import json
+
+    from crypto import journal
+    from index_ai import strategy_performance as sp
+
+    rows = []
+    for i in range(6):  # cpr_trend/ETH wins before the cut -> picked; cpr_trend/BTC loses -> not picked
+        rows.append(("cpr_trend", "ETHUSD", f"2026-09-{1 + i:02d}", 5.0))
+        rows.append(("cpr_trend", "BTCUSD", f"2026-09-{1 + i:02d}", -5.0))
+    rows += [("cpr_trend", "ETHUSD", "2026-10-05", -2.0), ("cpr_trend", "BTCUSD", "2026-10-05", 9.0)]
+    path = tmp_path / "j.jsonl"
+    path.write_text(
+        "\n".join(
+            json.dumps({"strategy": s, "asset": a, "closed_at": d + "T10:00:00", "day": d, "mode": "paper", "pnl_usd": p, "gross_usd": p, "fees_usd": 0.0})
+            for s, a, d, p in rows
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(journal, "JOURNAL_PATH", path)
+    monkeypatch.setattr(sp, "crypto_live_readiness", lambda: [{"strategy": "cpr_trend", "ready": True}])
+    r = sp.crypto_forward_check(window_days=10, today="2026-10-10")
+    assert r["pairs_picked_before"] == ["cpr_trend:ETHUSD"]
+    assert r["trades"] == 1 and r["net_usd"] == -2.0 and r["others_net_usd"] == 9.0
+    assert r["verdict"] == "too few trades yet"

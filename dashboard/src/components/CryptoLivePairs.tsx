@@ -14,7 +14,20 @@ type LivePairRow = {
   reason: string | null
 }
 
+type Forward = {
+  window_days: number
+  since: string
+  trades: number
+  wins: number
+  net_usd: number
+  days: number
+  others_net_usd: number
+  others_trades: number
+  verdict: string
+}
+
 type LivePairs = {
+  forward?: Forward
   armed: boolean
   read_ok: boolean
   pairs: LivePairRow[]
@@ -72,6 +85,15 @@ export function CryptoLivePairs() {
               ? `${liveCount} of ${d.pairs.length} pairs use real money`
               : `${eligibleCount} of ${d.pairs.length} pairs would use real money once armed`}
           </p>
+          {d.forward ? (
+            <p className="mt-1 text-[11.5px] text-slate-400">
+              Honest check — pairs picked from data before {d.forward.since}, scored since:{' '}
+              <span className={pnlCls(d.forward.net_usd)}>{usd(d.forward.net_usd)}</span> on {d.forward.trades} trades
+              over {d.forward.days} days ({d.forward.verdict}). The coins left out made{' '}
+              <span className={pnlCls(d.forward.others_net_usd)}>{usd(d.forward.others_net_usd)}</span> on{' '}
+              {d.forward.others_trades}.
+            </p>
+          ) : null}
           <p className="mt-0.5 text-[11.5px] text-slate-500">
             {d.armed
               ? 'New trades on LIVE pairs use real money, unless the safety limits or trading hours pause them; PAPER pairs keep practising. Trades already open keep the mode they opened with.'

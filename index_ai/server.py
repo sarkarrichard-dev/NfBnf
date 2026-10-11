@@ -1617,11 +1617,13 @@ async def crypto_live_pairs_api() -> dict[str, Any]:
     def _read() -> dict[str, Any]:
         from crypto.config import crypto_settings
         from crypto.lanes import _enabled_strategies, _symbols_for
-        from index_ai.strategy_performance import crypto_live_pair_view
+        from index_ai.strategy_performance import crypto_forward_check, crypto_live_pair_view
 
         s = crypto_settings()
         active = {(st, sym) for st in _enabled_strategies(s) for sym in _symbols_for(st, s)}
-        return crypto_live_pair_view(active, s.live_orders_enabled)
+        view = crypto_live_pair_view(active, s.live_orders_enabled)
+        view["forward"] = crypto_forward_check()
+        return view
 
     return await asyncio.to_thread(_read)
 
