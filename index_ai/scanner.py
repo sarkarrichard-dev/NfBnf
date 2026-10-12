@@ -952,7 +952,7 @@ async def _scan_index(
         )
         if brain:
             opp_signal = {**opp_signal, "brain": brain}
-            if trade_brain.enforce() and not brain["take"]:
+            if trade_brain.enforce(lane) and not brain["take"]:
                 _log(
                     "skip_brain",
                     instrument=instrument_key,

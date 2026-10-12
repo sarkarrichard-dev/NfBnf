@@ -1718,7 +1718,7 @@ def brain_trades_api(limit: int = Query(25, ge=1, le=200)) -> dict[str, Any]:  #
         if (r.get("features") or {}).get("brain")
     ]
     return {
-        "enforcing": trade_brain.enforce(),
+        "enforcing": trade_brain.enforcing_lanes(),
         "report": trade_brain.brain_report(trades),
         "crypto_report": trade_brain.brain_report(crypto_rows),
         "rows": rows[:limit],

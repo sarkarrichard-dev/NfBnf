@@ -1029,7 +1029,7 @@ def _apply_entry(
         brain = trade_brain.assess_crypto(strat, sym, side)
         if brain:
             snapshot["brain"] = brain
-            if trade_brain.enforce() and not brain["take"]:
+            if trade_brain.enforce("crypto") and not brain["take"]:
                 new_state["position"] = None
                 ev.update(event="wait", reason="brain: " + "; ".join(brain["reasons"])[:200])
                 return

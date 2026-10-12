@@ -40,8 +40,20 @@ class Verdict:
         return {**asdict(self), "verdict": "TAKE" if self.take else "SKIP"}
 
 
-def enforce() -> bool:
-    return os.getenv("TRADE_BRAIN_ENFORCE", "false").strip().lower() in {"1", "true", "yes", "on"}
+def enforce(lane: str | None = None) -> bool:
+    """Is a SKIP verdict binding for this lane ("buy", "sell" or "crypto")?
+
+    TRADE_BRAIN_ENFORCE: unset = India BUYS only (2026-10-12: the buy lane was the book's whole loss -- the
+    breakout pattern won 1 of 13 for about -9.9k, and 6 of 7 buys lost on a down day); true/all = every lane;
+    false/off = shadow only; or a comma list such as "buy,crypto". A binding SKIP only ever blocks an entry."""
+    raw = os.getenv("TRADE_BRAIN_ENFORCE", "").strip().lower()
+    if raw in {"", "default"}:
+        raw = "buy"
+    if raw in {"0", "false", "no", "off", "none"}:
+        return False
+    if raw in {"1", "true", "yes", "on", "all"}:
+        return True
+    return lane is None or lane in {p.strip() for p in raw.split(",")}
 
 
 def _direction(action: str) -> int:
@@ -151,6 +163,10 @@ def assess_crypto(strategy: str, asset: str, side: str) -> dict[str, Any] | None
         return assess(sig, asset, now=datetime.now(timezone.utc), trend=None, history=hist).to_dict()
     except Exception:
         return None
+
+
+def enforcing_lanes() -> list[str]:
+    return [lane for lane in ("buy", "sell", "crypto") if enforce(lane)]
 
 
 def brain_report(trades: list[dict[str, Any]]) -> dict[str, Any]:

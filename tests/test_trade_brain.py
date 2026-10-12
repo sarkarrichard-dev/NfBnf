@@ -76,3 +76,14 @@ def test_crypto_track_record_rule_reads_the_crypto_journal(monkeypatch):
     v = tb.assess_crypto("ichimoku", "BTCUSD", "long")
     assert v and v["verdict"] == "SKIP" and "ichimoku has lost" in v["reasons"][0]
     assert tb.assess_crypto("cpr_trend", "BTCUSD", "long")["verdict"] == "TAKE"
+
+
+def test_enforcement_defaults_to_india_buys_only_and_is_switchable(monkeypatch):
+    monkeypatch.delenv("TRADE_BRAIN_ENFORCE", raising=False)
+    assert tb.enforce("buy") and not tb.enforce("sell") and not tb.enforce("crypto")
+    monkeypatch.setenv("TRADE_BRAIN_ENFORCE", "false")
+    assert not tb.enforce("buy") and tb.enforcing_lanes() == []
+    monkeypatch.setenv("TRADE_BRAIN_ENFORCE", "true")
+    assert tb.enforcing_lanes() == ["buy", "sell", "crypto"]
+    monkeypatch.setenv("TRADE_BRAIN_ENFORCE", "buy, crypto")
+    assert tb.enforcing_lanes() == ["buy", "crypto"]

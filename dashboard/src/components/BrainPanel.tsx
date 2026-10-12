@@ -32,7 +32,7 @@ type BrainTrade = {
   reasons: string[]
 }
 type BrainTrades = {
-  enforcing: boolean
+  enforcing: string[]
   report: Record<'TAKE' | 'SKIP', { trades: number; wins: number; net: number }> & { note: string }
   crypto_report?: Record<'TAKE' | 'SKIP', { trades: number; wins: number; net: number }>
   rows: BrainTrade[]
@@ -186,7 +186,7 @@ export function BrainPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <h4 className="text-xs uppercase tracking-wide text-slate-500">Trade brain</h4>
           <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-            {tradeBrain.data?.enforcing ? 'blocking SKIP trades' : 'shadow — records only, blocks nothing'}
+            {tradeBrain.data?.enforcing?.length ? `blocking SKIP trades on: ${tradeBrain.data.enforcing.join(', ')}` : 'shadow — records only, blocks nothing'}
           </span>
         </div>
         <p className="text-sm text-slate-400">{tradeBrain.data?.report?.note ?? 'No verdicts yet.'}</p>

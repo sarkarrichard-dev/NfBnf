@@ -264,6 +264,24 @@ def _early_buy(sig: dict[str, Any]) -> int:
     return d if d and d == sig.get("bar_dir") else 0
 
 
+def _live_buy_variant(*, no_breakout: bool = False, block_contra_cpr: bool = False) -> Direction:
+    """The live buy entry with ONE change, to see what that change would have saved or cost (2026-10-12:
+    6 of 7 buys lost on a down day -- 3 calls bought into the fall, one a breakout pattern that has won 1 of 13)."""
+
+    def rule(sig: dict[str, Any]) -> int:
+        params = get_strategy_params()
+        if block_contra_cpr:
+            params = dataclasses.replace(params, buy_block_contra_cpr=True)
+        d = sig["live_buy"](params)
+        if d and no_breakout:
+            ctx = sig["live_buy"].args[4]  # the per-session cache _live_buy_read just filled
+            if str(ctx.get("pattern")) == "breakout_resistance" and d > 0:
+                return 0
+        return d
+
+    return rule
+
+
 # name -> (lane, direction rule, plain description)
 CANDIDATES: dict[str, tuple[str, Direction, str]] = {
     "oi_bias_spread": ("sell", _bias, "Credit spread in the direction of the combined OI bias"),
@@ -374,6 +392,13 @@ for _base, _rule_name in (("oi_writing_spread", "writing"), ("oi_bias_spread", "
 
 CANDIDATES.update(
     {
+        "live_buy_no_breakout": ("buy", _live_buy_variant(no_breakout=True), "live_buy_lane without the bullish-breakout buys"),
+        "live_buy_block_contra_cpr": ("buy", _live_buy_variant(block_contra_cpr=True), "live_buy_lane that will not buy against the CPR trend"),
+        "live_buy_both": ("buy", _live_buy_variant(no_breakout=True, block_contra_cpr=True), "live_buy_lane with both changes"),
+    }
+)
+CANDIDATES.update(
+    {
         "veto_pin_trendday": ("sell", _pin_split(True), "Pin-vetoed sell, only when max pain is following price (sell with the move)"),
         "veto_pin_rangeday": ("sell", _pin_split(False), "Pin-vetoed sell, only when max pain is NOT following price"),
     }
@@ -388,7 +413,7 @@ CANDIDATES.update(
 # Evaluated only when explicitly requested via run(..., names=...) -- not by
 # the dashboard's GET /api/strategy-lab, which always calls run() with no
 # names and only ever exercises the candidates below.
-ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"} | {f"veto_{c}" for c in _VETO_NAMES} | {"veto_pin_trendday", "veto_pin_rangeday"} | {n for n in CANDIDATES if "_stop_x" in n})
+ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"} | {f"veto_{c}" for c in _VETO_NAMES} | {"veto_pin_trendday", "veto_pin_rangeday", "live_buy_no_breakout", "live_buy_block_contra_cpr", "live_buy_both"} | {n for n in CANDIDATES if "_stop_x" in n})
 
 
 @dataclass
@@ -639,6 +664,7 @@ def _live_buy_read(
         sig = evaluate_buy_signal(frame, prev, regime, params=params, oi=oi)
     except ValueError:
         return 0
+    ctx["pattern"] = str(getattr(sig, "entry_quality", "") or "")  # for the filtered candidates below
     return {"BUY_CALL": 1, "BUY_PUT": -1}.get(sig.action, 0)
 
 
