@@ -69,3 +69,34 @@ def test_error_counter_sorts_errors_by_kind(monkeypatch):
     h = scanner._data_health()
     assert h["errors_today"] == {"rate limit": 1, "internet/DNS": 1, "timeout": 1}
     assert h["scan_every_s"] in (scanner.INDEX_SCAN_INTERVAL_SECONDS, scanner.SCAN_INTERVAL_SECONDS)
+
+
+def test_open_position_prices_come_in_one_request_per_exchange_not_one_per_trade():
+    from index_ai.mtm import _build_ltp_cache
+
+    calls = []
+
+    class Client:
+        def ltp(self, segment, ids):
+            calls.append((segment, list(ids)))
+            return {"data": {segment: {str(i): {"last_price": 100.0 + i % 7} for i in ids}}}
+
+    def spread(a, b, seg):
+        return {
+            "pnl": None,
+            "option": {"legs": [{"security_id": a, "segment": seg}, {"security_id": b, "segment": seg}]},
+        }
+
+    trades = [spread(101, 102, "NSE_FNO"), spread(103, 104, "NSE_FNO"), spread(105, 106, "BSE_FNO"), spread(107, 108, "NSE_FNO")]
+    cache = _build_ltp_cache(Client(), trades)
+    assert len(calls) == 2 and {c[0] for c in calls} == {"NSE_FNO", "BSE_FNO"}  # 8 legs, 2 requests
+    assert len(cache) == 8
+
+
+def test_trail_check_passes_the_shared_price_cache_to_the_mtm_step():
+    import inspect
+
+    from index_ai import scanner
+
+    src = inspect.getsource(scanner._check_trails_locked)
+    assert "_build_ltp_cache" in src and src.count("ltp_cache=ltp_cache") == 2

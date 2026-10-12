@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import time
 import os
@@ -624,6 +625,15 @@ async def _check_trails_locked(
     for k, px in list(_tick_cross_px.items()):
         prices[k] = px
     _tick_cross_px.clear()
+    # ONE batched option-price request per exchange for every open leg, instead of one (or two) per
+    # trade per check: with 5 spreads open the old pattern queued 10+ calls every 20 s behind Dhan's
+    # per-second limit and produced all of 2026-10-12's 15 rate-limit errors and most of its timeouts.
+    from index_ai.mtm import _build_ltp_cache
+
+    try:
+        ltp_cache = await asyncio.to_thread(_build_ltp_cache, client, open_list)
+    except Exception:
+        ltp_cache = {}
     keys = {str(t.get("instrument") or "") for t in open_list if t.get("instrument")}
     new_stops: dict[str, list[dict[str, float]]] = {}
     supertrends: dict[str, dict] = {}
@@ -643,10 +653,14 @@ async def _check_trails_locked(
         try:
             work = dict(trade)
             if is_credit_option((trade.get("option") or {})):
-                work = await asyncio.to_thread(enrich_open_trade_mtm, work, client)
+                work = await asyncio.to_thread(
+                    functools.partial(enrich_open_trade_mtm, work, client, ltp_cache=ltp_cache)
+                )
             elif work.get("pnl") is None:
                 try:
-                    work = await asyncio.to_thread(enrich_open_trade_mtm, work, client)
+                    work = await asyncio.to_thread(
+                        functools.partial(enrich_open_trade_mtm, work, client, ltp_cache=ltp_cache)
+                    )
                 except Exception:
                     pass
             ext = _tick_extremes.get(key)
