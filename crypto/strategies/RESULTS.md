@@ -381,3 +381,20 @@ Regime filters (`research/crypto_regime_study.py`), read from the coin's 1h cand
   +$93 (56 trades in total, +$160). The only read that was positive in both stretches -- too thin to build on.
 Verdict: crypto results swing with the market regime and none of these reads separates winners from losers
 across both. No filter built.
+
+## SMC order blocks + volume, crypto and gold (2026-10-14)
+
+`crypto/strategies/smc.py` now tags each order block with the volume at its candle (`vol_ratio`) and across the
+move out of it (`disp_ratio`) against the 20 bars before; `research/crypto_smc_volume_replay.py` adds the retest
+bar's own volume. 5m candles, 120 days: 7 crypto coins and gold (PAXGUSD, XAUTUSD). $1,000 per trade, fees+GST
++ 2 bps slippage per side, stop at the block's far edge, target the last swing extreme (min 1.5R), max 100 bars.
+
+| Order-block retests | Trades | Net all | Best volume filter |
+|---|---|---|---|
+| Crypto, swing blocks | 544 | -$146 | "move out carried volume (>=1.3x)": 193 trades, +$2 (+$127 / -$125 by half) |
+| Crypto, internal blocks | 689 | -$932 | quiet retest: 194 trades, -$181 |
+| Gold, swing blocks | 134 | -$146 | none positive (win rate 13-18%) |
+| Gold, internal blocks | 154 | -$193 | none positive (win rate 0-17%) |
+
+Volume does not rescue the pattern: a burst at the block, a loud move out, or a quiet retest all lose; the one
+break-even cell flips sign between the two halves. Gold is worse than crypto at every filter. No lane built.

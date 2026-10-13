@@ -34,6 +34,8 @@ class OB:
     low: float
     bar: int
     bias: int
+    vol_ratio: float = 0.0  # the order-block candle's volume / the 20 bars before it (0 = no volume given)
+    disp_ratio: float = 0.0  # average volume of the bars from the block to the break / the same baseline
 
 
 @dataclass
@@ -71,6 +73,7 @@ class SMC:
         self.PH: list[float] = []
         self.PL: list[float] = []
         self.C: list[float] = []
+        self.V: list[float] = []
         self.tr: list[float] = []
         self.atr: float | None = None
         self.eq_events: list[tuple[int, str]] = []
@@ -136,7 +139,17 @@ class SMC:
         else:
             seg = self.PL[lo:hi]
             idx = lo + seg.index(min(seg))
-        ob = OB(self.PH[idx], self.PL[idx], idx, bias)
+        base = self.V[max(0, idx - 20) : idx]
+        mean = (sum(base) / len(base)) if base else 0.0
+        move = self.V[idx:t]
+        ob = OB(
+            self.PH[idx],
+            self.PL[idx],
+            idx,
+            bias,
+            vol_ratio=(self.V[idx] / mean) if mean > 0 else 0.0,
+            disp_ratio=((sum(move) / len(move)) / mean) if mean > 0 and move else 0.0,
+        )
         lst = self.internal_obs if internal else self.swing_obs
         if len(lst) >= 100:
             lst.pop()
@@ -202,8 +215,9 @@ class SMC:
                 )
             ]
 
-    def step(self, o: float, h: float, lo: float, c: float) -> list[Event]:
+    def step(self, o: float, h: float, lo: float, c: float, v: float = 0.0) -> list[Event]:
         t = len(self.C)
+        self.V.append(float(v))
         self.H.append(h)
         self.L.append(lo)
         self.C.append(c)
