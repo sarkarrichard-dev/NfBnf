@@ -6,8 +6,8 @@ rule lost money everywhere; its 10-90% band is well calibrated (holds 76-82%) an
 about as well as trailing volatility (rank corr 0.30-0.40 vs 0.30-0.40; 0.20 vs 0.14 on 1h BTC). So it does NOT
 decide anything: ``band()`` only returns numbers the trade brain lists as context beside a verdict.
 
-Off unless ENABLE_CHRONOS_CONTEXT=true AND ``pip install -e ".[forecast]"`` (chronos-forecasting; torch is already
-installed). The model (CHRONOS_MODEL, default amazon/chronos-bolt-small, 48M params) loads lazily on first use
+ON by default whenever ``pip install -e ".[forecast]"`` (chronos-forecasting; torch is already installed) is present;
+ENABLE_CHRONOS_CONTEXT=false switches it off. The model (CHRONOS_MODEL, default amazon/chronos-bolt-small, 48M params) loads lazily on first use
 (~20 s once, then ~0.1 s per forecast on CPU). ``band()`` never raises.
 """
 
@@ -27,7 +27,7 @@ _failed = False
 
 def enabled() -> bool:
     return (
-        os.getenv("ENABLE_CHRONOS_CONTEXT", "false").strip().lower() in {"1", "true", "yes", "on"}
+        os.getenv("ENABLE_CHRONOS_CONTEXT", "true").strip().lower() not in {"0", "false", "no", "off"}
         and importlib.util.find_spec("chronos") is not None
     )
 
@@ -49,6 +49,14 @@ def _load() -> Any:
         _failed = True
         logger.warning("chronos model could not be loaded", exc_info=True)
     return _pipe
+
+
+def prewarm() -> None:
+    """Load the model in a background thread at scanner start, so the first trade decision does not wait ~20 s."""
+    if enabled():
+        import threading
+
+        threading.Thread(target=_load, name="chronos-prewarm", daemon=True).start()
 
 
 def band(closes: list[float], h: int = 12) -> dict[str, float] | None:
@@ -96,7 +104,8 @@ def context_text(b: dict[str, float] | None) -> str | None:
 if (
     __name__ == "__main__"
 ):  # self-check: off by default, and a fake pipeline is shaped like the real one
-    assert band([100.0] * 300) is None  # flag off
+    os.environ["ENABLE_CHRONOS_CONTEXT"] = "false"
+    assert band([100.0] * 300) is None  # switched off
     os.environ["ENABLE_CHRONOS_CONTEXT"] = "true"
     if importlib.util.find_spec("chronos") is None:
         print("forecast_chronos self-check ok (chronos not installed: band stays None)")

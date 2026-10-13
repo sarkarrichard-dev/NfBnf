@@ -33,7 +33,10 @@ type BrainTrade = {
 }
 type BrainTrades = {
   enforcing: string[]
-  report: Record<'TAKE' | 'SKIP', { trades: number; wins: number; net: number }> & { note: string }
+  report: Record<'TAKE' | 'SKIP', { trades: number; wins: number; net: number }> & {
+    note: string
+    by_chronos?: Record<'agree' | 'disagree' | 'flat', { trades: number; wins: number; net: number }>
+  }
   crypto_report?: Record<'TAKE' | 'SKIP', { trades: number; wins: number; net: number }>
   rows: BrainTrade[]
 }
@@ -199,6 +202,18 @@ export function BrainPanel() {
               <StatTile key={label} label={label} value={val} />
             ))}
           </div>
+        ) : null}
+        {tradeBrain.data?.report?.by_chronos &&
+        Object.values(tradeBrain.data.report.by_chronos).some((g) => g.trades > 0) ? (
+          <p className="text-xs text-slate-500">
+            Chronos forecast vs the trade's side (India):{' '}
+            {(['agree', 'disagree', 'flat'] as const)
+              .map((k) => {
+                const g = tradeBrain.data!.report.by_chronos![k]
+                return `${k} ${g.trades} trades (${g.wins} won, ${rupees(g.net)})`
+              })
+              .join(' · ')}
+          </p>
         ) : null}
         {tradeBrain.data?.crypto_report &&
         tradeBrain.data.crypto_report.TAKE.trades + tradeBrain.data.crypto_report.SKIP.trades > 0 ? (

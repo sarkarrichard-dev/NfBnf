@@ -76,6 +76,16 @@ def _record_next_expiry(client, instrument, instrument_key, expiries, expiry, sp
         in_background(record_chain_snapshot, instrument_key, later[0][1], spot, nxt_chain)
 
 
+def _closes_5m(candles: Any) -> list[float]:
+    try:
+        from index_ai.candles import resample_ohlcv
+
+        five = resample_ohlcv(candles, "5min")
+        return [float(x) for x in five["close"].dropna().tolist()[-256:]]
+    except Exception:
+        return []
+
+
 def plan_instrument(
     *,
     client: DhanClient,
@@ -274,6 +284,8 @@ def plan_instrument(
         "cpr_regime": cpr_regime.to_dict(),
         "regime_read": regime_read,
         "intraday_trend": intraday_trend,
+        # last 256 five-minute closes of the index, for the trade brain's Chronos forecast (no extra broker call)
+        "closes_5m": _closes_5m(candles),
         "oi": oi_context,
         "oi_fetch_error": oi_fetch_error,
         "expiry": expiry,

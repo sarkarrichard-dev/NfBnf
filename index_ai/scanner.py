@@ -962,7 +962,11 @@ async def _scan_index(
         from index_ai import trade_brain
 
         brain = await asyncio.to_thread(
-            trade_brain.assess_live, opp_signal, instrument_key, result.get("intraday_trend")
+            trade_brain.assess_live,
+            opp_signal,
+            instrument_key,
+            result.get("intraday_trend"),
+            result.get("closes_5m"),
         )
         if brain:
             opp_signal = {**opp_signal, "brain": brain}
@@ -1270,6 +1274,12 @@ async def start_scanner() -> dict[str, Any]:
     _task = asyncio.create_task(_run_loop())
     _trail_tasks.append(asyncio.create_task(_fast_trail_loop()))
     _trail_tasks.append(asyncio.create_task(_index_scan_loop()))
+    try:
+        from index_ai import forecast_chronos
+
+        forecast_chronos.prewarm()
+    except Exception:
+        pass
     return scanner_status()
 
 

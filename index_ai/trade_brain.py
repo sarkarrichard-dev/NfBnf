@@ -25,8 +25,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any
 
-BULL = {"BUY_CALL", "SELL_BULL_PUT_SPREAD", "SELL_ATM_PUT"}
-BEAR = {"BUY_PUT", "SELL_BEAR_CALL_SPREAD", "SELL_ATM_CALL"}
+BULL = {"BUY_CALL", "SELL_BULL_PUT_SPREAD", "SELL_ATM_PUT", "LONG"}
+BEAR = {"BUY_PUT", "SELL_BEAR_CALL_SPREAD", "SELL_ATM_CALL", "SHORT"}
 RECORD_WINDOW, RECORD_MIN = 30, 10
 # Breakout buys (breakout_resistance / breakdown_support) are the one pattern whose record is bad (1 win in
 # 13) yet whose live record cannot tell a trend day from a chop day. On 2026-10-13 six bullish breakouts were
@@ -72,6 +72,16 @@ def _pattern(sig: dict[str, Any]) -> tuple[str, str]:
     return str(sig.get("strategy_mode") or ""), str(sig.get("entry_quality") or "")
 
 
+def _chronos_vote(d_dir: int, f: dict[str, float] | None) -> int | None:
+    if not f or not d_dir:
+        return None
+    half = float(f.get("width") or 0.0) / 2.0
+    m = float(f.get("median_ret") or 0.0)
+    if half <= 0 or abs(m) < 0.15 * half:
+        return 0
+    return 1 if (m > 0) == (d_dir > 0) else -1
+
+
 def assess(
     signal: dict[str, Any],
     instrument: str,
@@ -80,6 +90,7 @@ def assess(
     trend: str | None,
     history: list[dict[str, Any]],
     day_move_pct: float | None = None,
+    forecast: dict[str, float] | None = None,
 ) -> Verdict:
     """``history`` = recent CLOSED trades (dicts with instrument, action, pnl, created_at and the
     saved ``signal``), in any order."""
@@ -131,6 +142,18 @@ def assess(
             score -= 1
             why.append(f"{losers} losing buys on {instrument} today already")
 
+    # Chronos-Bolt forecast over the next ~hour (index_ai/forecast_chronos.py): one vote, +1 when its median
+    # forecast leans the trade's way, -1 when it leans against, 0 when it is flat. Zero-shot it tested as a coin
+    # flip (47-53% direction hit), so this is a hypothesis the Brain tab measures, not a proven signal.
+    vote = _chronos_vote(d_dir, forecast)
+    if forecast and d_dir and vote is not None:
+        score += vote
+        word = {1: "leans the trade's way", -1: "leans against the trade", 0: "is flat"}[vote]
+        why.append(
+            f"Chronos forecast {word} (median {forecast['median_ret']:+.2%}, 80% band "
+            f"{forecast['lo_ret']:+.2%} to {forecast['hi_ret']:+.2%} over the next {int(forecast['h'])} bars)"
+        )
+
     # context, not scored
     ctx = []
     t = str(trend or "").upper()
@@ -166,7 +189,7 @@ def _day_move_pct(instrument: str, now: datetime, price: float | None) -> float 
 
 
 def assess_live(
-    signal: dict[str, Any], instrument: str, trend: str | None
+    signal: dict[str, Any], instrument: str, trend: str | None, closes: list[float] | None = None
 ) -> dict[str, Any] | None:
     """Verdict for a setup about to be placed. Never raises -- a brain failure must not stop a trade."""
     try:
@@ -176,8 +199,20 @@ def assess_live(
         hist = [t for t in recent_trades(400) if str(t.get("status")) == "CLOSED"]
         now = now_ist()
         move = _day_move_pct(instrument, now, signal.get("price"))
-        v = assess(signal, instrument, now=now, trend=trend, history=hist, day_move_pct=move).to_dict()
+        forecast = None
+        if closes:
+            from index_ai import forecast_chronos
+
+            forecast = forecast_chronos.band(closes, h=12)
+        v = assess(
+            signal, instrument, now=now, trend=trend, history=hist, day_move_pct=move, forecast=forecast
+        ).to_dict()
         v["day_move_pct"] = None if move is None else round(move, 2)
+        if forecast:
+            v["chronos"] = forecast
+            v["chronos_vote"] = {1: "agree", -1: "disagree", 0: "flat"}.get(
+                _chronos_vote(_direction(str(signal.get("action") or "").upper()), forecast)
+            )
         return v
     except Exception:
         return None
@@ -203,32 +238,33 @@ def assess_crypto(strategy: str, asset: str, side: str) -> dict[str, Any] | None
             if r.get("strategy") and r.get("pnl_usd") is not None
         ]
         sig = {"action": "LONG" if side == "long" else "SHORT", "strategy_mode": strategy}
-        verdict = assess(sig, asset, now=datetime.now(timezone.utc), trend=None, history=hist).to_dict()
-        _add_chronos_context(verdict, asset)
+        forecast = _crypto_forecast(asset)
+        verdict = assess(
+            sig, asset, now=datetime.now(timezone.utc), trend=None, history=hist, forecast=forecast
+        ).to_dict()
+        if forecast:
+            verdict["chronos"] = forecast
+            verdict["chronos_vote"] = {1: "agree", -1: "disagree", 0: "flat"}.get(
+                _chronos_vote(1 if side == "long" else -1, forecast)
+            )
         return verdict
     except Exception:
         return None
 
 
-def _add_chronos_context(verdict: dict[str, Any], asset: str) -> None:
-    """Optional, UNSCORED: the Chronos-Bolt forecast band beside the verdict (off unless
-    ENABLE_CHRONOS_CONTEXT=true). It never changes ``take`` or ``score`` -- zero-shot it has no directional
-    edge on our data (index_ai/forecast_chronos.py)."""
+def _crypto_forecast(asset: str) -> dict[str, float] | None:
+    """Chronos band from the coin's last ~day of 5m closes (one cheap public candle call). None when off/failing."""
     try:
         from index_ai import forecast_chronos
 
         if not forecast_chronos.enabled():
-            return
+            return None
         from crypto.delta import market_data
 
         frame = market_data.candles(asset, "5m", days=1.2)
-        b = forecast_chronos.band([float(x) for x in frame["close"].tolist()], h=12)
-        text = forecast_chronos.context_text(b)
-        if text:
-            verdict["chronos"] = b
-            verdict["reasons"] = [*verdict.get("reasons", []), f"({text})"]
+        return forecast_chronos.band([float(x) for x in frame["close"].tolist()], h=12)
     except Exception:
-        return
+        return None
 
 
 def enforcing_lanes() -> list[str]:
@@ -251,6 +287,14 @@ def brain_report(trades: list[dict[str, Any]]) -> dict[str, Any]:
             "net": round(sum(v), 2),
             "avg": round(sum(v) / len(v), 2) if v else None,
         }
+    byv: dict[str, list[float]] = {"agree": [], "disagree": [], "flat": []}
+    for t in trades:
+        b = (t.get("signal") or {}).get("brain") or {}
+        if str(t.get("status")) == "CLOSED" and b.get("chronos_vote") in byv and t.get("pnl") is not None:
+            byv[b["chronos_vote"]].append(float(t["pnl"]))
+    out["by_chronos"] = {
+        k: {"trades": len(v), "wins": sum(x > 0 for x in v), "net": round(sum(v), 2)} for k, v in byv.items()
+    }
     n = out["TAKE"]["trades"] + out["SKIP"]["trades"]
     out["enough_to_judge"] = n >= 40 and out["SKIP"]["trades"] >= 10
     out["note"] = (

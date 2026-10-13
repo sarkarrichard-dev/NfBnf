@@ -101,20 +101,41 @@ def test_a_losing_breakout_record_is_not_held_against_a_trend_day():
     assert tb.assess(put, "NIFTY", now=NOW, trend=None, history=hist, day_move_pct=-0.9).take
 
 
-def test_chronos_band_is_unscored_context_only(monkeypatch):
-    import pandas as pd
+def test_chronos_forecast_is_one_vote_that_leans_with_or_against_the_trade():
+    up = {"h": 12, "median_ret": 0.004, "lo_ret": -0.006, "hi_ret": 0.012, "width": 0.018}
+    down = {**up, "median_ret": -0.004}
+    flat = {**up, "median_ret": 0.0003}
+    with_ = tb.assess(SIG, "NIFTY", now=NOW, trend=None, history=[], forecast=up)  # BUY_CALL + forecast up
+    against = tb.assess(SIG, "NIFTY", now=NOW, trend=None, history=[], forecast=down)
+    neutral = tb.assess(SIG, "NIFTY", now=NOW, trend=None, history=[], forecast=flat)
+    assert (with_.score, against.score, neutral.score) == (1.0, -1.0, 0.0)
+    assert with_.take and not against.take and neutral.take
+    assert "leans the trade's way" in with_.reasons[-2] and "leans against" in against.reasons[-2]
+    put = {**SIG, "action": "BUY_PUT"}  # the same up-forecast is against a put
+    assert tb.assess(put, "NIFTY", now=NOW, trend=None, history=[], forecast=up).score == -1.0
 
+
+def test_live_verdict_carries_the_forecast_and_the_report_splits_outcomes_by_it(monkeypatch):
     from index_ai import forecast_chronos
 
-    rows = [{"strategy": "cpr_trend", "asset": "ETHUSD", "side": "long", "pnl_usd": 1.0, "closed_at": "2026-10-01T10:00:00"}]
-    monkeypatch.setattr("crypto.journal.recent", lambda n=100: rows)
-    plain = tb.assess_crypto("cpr_trend", "BTCUSD", "long")
-    band = {"h": 12, "median_ret": 0.002, "lo_ret": -0.01, "hi_ret": 0.012, "width": 0.022}
-    monkeypatch.setattr(forecast_chronos, "enabled", lambda: True)
+    band = {"h": 12, "median_ret": 0.004, "lo_ret": -0.006, "hi_ret": 0.012, "width": 0.018}
     monkeypatch.setattr(forecast_chronos, "band", lambda closes, h=12: band)
-    monkeypatch.setattr("crypto.delta.market_data.candles", lambda *a, **k: pd.DataFrame({"close": [100.0] * 100}))
-    with_ctx = tb.assess_crypto("cpr_trend", "BTCUSD", "long")
-    assert (with_ctx["take"], with_ctx["score"]) == (plain["take"], plain["score"])
-    assert with_ctx["chronos"] == band and "Chronos next 12 bars" in with_ctx["reasons"][-1]
-    monkeypatch.setattr(forecast_chronos, "enabled", lambda: False)
-    assert "chronos" not in tb.assess_crypto("cpr_trend", "BTCUSD", "long")
+    monkeypatch.setattr("index_ai.learning.recent_trades", lambda n: [])
+    v = tb.assess_live({**SIG, "price": 100.0}, "NIFTY", "UP", closes=[100.0] * 100)
+    assert v["chronos_vote"] == "agree" and v["chronos"] == band
+    rows = [
+        {"status": "CLOSED", "pnl": 100, "signal": {"brain": {"take": True, "chronos_vote": "agree"}}},
+        {"status": "CLOSED", "pnl": -300, "signal": {"brain": {"take": False, "chronos_vote": "disagree"}}},
+    ]
+    r = tb.brain_report(rows)["by_chronos"]
+    assert r["agree"]["net"] == 100 and r["disagree"]["net"] == -300 and r["flat"]["trades"] == 0
+
+
+def test_crypto_verdict_gets_the_forecast_vote(monkeypatch):
+    band = {"h": 12, "median_ret": -0.004, "lo_ret": -0.012, "hi_ret": 0.006, "width": 0.018}
+    monkeypatch.setattr("crypto.journal.recent", lambda n=100: [])
+    monkeypatch.setattr(tb, "_crypto_forecast", lambda asset: band)
+    long_ = tb.assess_crypto("cpr_trend", "BTCUSD", "long")
+    short = tb.assess_crypto("cpr_trend", "BTCUSD", "short")
+    assert long_["chronos_vote"] == "disagree" and long_["verdict"] == "SKIP"
+    assert short["chronos_vote"] == "agree" and short["verdict"] == "TAKE"
