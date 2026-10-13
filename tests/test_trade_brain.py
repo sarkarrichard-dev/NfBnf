@@ -99,3 +99,22 @@ def test_a_losing_breakout_record_is_not_held_against_a_trend_day():
     put = {**SIG, "action": "BUY_PUT", "entry_quality": "breakout_resistance"}
     assert not tb.assess(put, "NIFTY", now=NOW, trend=None, history=hist, day_move_pct=0.9).take
     assert tb.assess(put, "NIFTY", now=NOW, trend=None, history=hist, day_move_pct=-0.9).take
+
+
+def test_chronos_band_is_unscored_context_only(monkeypatch):
+    import pandas as pd
+
+    from index_ai import forecast_chronos
+
+    rows = [{"strategy": "cpr_trend", "asset": "ETHUSD", "side": "long", "pnl_usd": 1.0, "closed_at": "2026-10-01T10:00:00"}]
+    monkeypatch.setattr("crypto.journal.recent", lambda n=100: rows)
+    plain = tb.assess_crypto("cpr_trend", "BTCUSD", "long")
+    band = {"h": 12, "median_ret": 0.002, "lo_ret": -0.01, "hi_ret": 0.012, "width": 0.022}
+    monkeypatch.setattr(forecast_chronos, "enabled", lambda: True)
+    monkeypatch.setattr(forecast_chronos, "band", lambda closes, h=12: band)
+    monkeypatch.setattr("crypto.delta.market_data.candles", lambda *a, **k: pd.DataFrame({"close": [100.0] * 100}))
+    with_ctx = tb.assess_crypto("cpr_trend", "BTCUSD", "long")
+    assert (with_ctx["take"], with_ctx["score"]) == (plain["take"], plain["score"])
+    assert with_ctx["chronos"] == band and "Chronos next 12 bars" in with_ctx["reasons"][-1]
+    monkeypatch.setattr(forecast_chronos, "enabled", lambda: False)
+    assert "chronos" not in tb.assess_crypto("cpr_trend", "BTCUSD", "long")

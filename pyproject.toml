@@ -31,6 +31,8 @@ dev = ["ruff>=0.6", "pytest>=8"]
 hf-local = ["transformers>=4.40", "torch>=2.2"]
 # S3 backup of memory/ after the close: pip install -e ".[s3]"
 s3 = ["boto3>=1.34"]
+# Optional Chronos-Bolt forecast band as brain context (ENABLE_CHRONOS_CONTEXT=true): pip install -e ".[forecast]"
+forecast = ["chronos-forecasting>=2"]
 
 [project.scripts]
 start-index-ai = "index_ai.server:run"

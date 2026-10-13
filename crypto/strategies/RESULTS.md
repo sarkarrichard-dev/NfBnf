@@ -398,3 +398,19 @@ bar's own volume. 5m candles, 120 days: 7 crypto coins and gold (PAXGUSD, XAUTUS
 
 Volume does not rescue the pattern: a burst at the block, a loud move out, or a quiet retest all lose; the one
 break-even cell flips sign between the two halves. Gold is worse than crypto at every filter. No lane built.
+
+## Chronos-Bolt zero-shot forecasts (amazon-science/chronos-forecasting, Apache-2.0) -- 2026-10-14
+
+`research/chronos_eval.py`, `research/chronos_range_eval.py`: amazon/chronos-bolt-small (48M params, CPU, ~0.1 s per
+forecast), 256-bar context, walk-forward (a forecast sees only bars closed before it), about 1,500 forecast origins per
+series. Crypto 1h and 5m, gold (PAXG, XAUT) 5m, NIFTY/BANKNIFTY 5m.
+
+- Direction: model hit-rate 47-53% on every series, no better than "always up" (48-54%) or "same as the last bar".
+  Its most-confident 20% of forecasts hit 45-53%. A cost-aware long/short rule (trade when |forecast| > 2x round-trip
+  costs, hold the horizon) lost money on every crypto and gold series (BTC 1h -$141, ETH 1h -$282, SOL 5m -$155).
+- Uncertainty band: well calibrated -- the 10-90% band held 76-82% of the time.
+- Size of the next move: the band ranks it about as well as trailing volatility (rank corr BTC 5m 0.353 vs 0.349,
+  ETH 0.312 vs 0.308, XRP 0.404 vs 0.395; BTC 1h 0.204 vs 0.136).
+Verdict: no directional edge; the band is a fair volatility estimate, not better than a trailing one.
+Wired only as optional UNSCORED context on crypto brain verdicts (`index_ai/forecast_chronos.py`,
+ENABLE_CHRONOS_CONTEXT=true and `pip install -e ".[forecast]"`); it never changes a verdict.

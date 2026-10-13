@@ -203,9 +203,32 @@ def assess_crypto(strategy: str, asset: str, side: str) -> dict[str, Any] | None
             if r.get("strategy") and r.get("pnl_usd") is not None
         ]
         sig = {"action": "LONG" if side == "long" else "SHORT", "strategy_mode": strategy}
-        return assess(sig, asset, now=datetime.now(timezone.utc), trend=None, history=hist).to_dict()
+        verdict = assess(sig, asset, now=datetime.now(timezone.utc), trend=None, history=hist).to_dict()
+        _add_chronos_context(verdict, asset)
+        return verdict
     except Exception:
         return None
+
+
+def _add_chronos_context(verdict: dict[str, Any], asset: str) -> None:
+    """Optional, UNSCORED: the Chronos-Bolt forecast band beside the verdict (off unless
+    ENABLE_CHRONOS_CONTEXT=true). It never changes ``take`` or ``score`` -- zero-shot it has no directional
+    edge on our data (index_ai/forecast_chronos.py)."""
+    try:
+        from index_ai import forecast_chronos
+
+        if not forecast_chronos.enabled():
+            return
+        from crypto.delta import market_data
+
+        frame = market_data.candles(asset, "5m", days=1.2)
+        b = forecast_chronos.band([float(x) for x in frame["close"].tolist()], h=12)
+        text = forecast_chronos.context_text(b)
+        if text:
+            verdict["chronos"] = b
+            verdict["reasons"] = [*verdict.get("reasons", []), f"({text})"]
+    except Exception:
+        return
 
 
 def enforcing_lanes() -> list[str]:
