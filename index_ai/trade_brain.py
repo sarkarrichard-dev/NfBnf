@@ -28,6 +28,14 @@ from typing import Any
 BULL = {"BUY_CALL", "SELL_BULL_PUT_SPREAD", "SELL_ATM_PUT"}
 BEAR = {"BUY_PUT", "SELL_BEAR_CALL_SPREAD", "SELL_ATM_CALL"}
 RECORD_WINDOW, RECORD_MIN = 30, 10
+# Breakout buys (breakout_resistance / breakdown_support) are the one pattern whose record is bad (1 win in
+# 13) yet whose live record cannot tell a trend day from a chop day. On 2026-10-13 six bullish breakouts were
+# blocked on a day the index was already +0.6% to +1.2% from the open; five of the six would have paid
+# (+53..+335 index points). In the 13 live losses only 3 came with the day already +0.6% up, and 1 of those
+# won. So: when the day is already moving 0.6%+ the trade's way, the pattern's record is not held against it.
+# One day of evidence for the exception -- shadow-tagged, to be confirmed on the next trend day.
+TREND_DAY_PCT = 0.6
+BREAKOUTS = {"breakout_resistance", "breakdown_support"}
 
 
 @dataclass
@@ -43,13 +51,13 @@ class Verdict:
 def enforce(lane: str | None = None) -> bool:
     """Is a SKIP verdict binding for this lane ("buy", "sell" or "crypto")?
 
-    TRADE_BRAIN_ENFORCE: unset = India BUYS only (2026-10-12: the buy lane was the book's whole loss -- the
-    breakout pattern won 1 of 13 for about -9.9k, and 6 of 7 buys lost on a down day); true/all = every lane;
-    false/off = shadow only; or a comma list such as "buy,crypto". A binding SKIP only ever blocks an entry."""
+    TRADE_BRAIN_ENFORCE: unset/false = shadow only (record, block nothing); true/all = every lane; or a comma
+    list such as "buy,crypto". A binding SKIP only ever blocks an entry.
+    History: briefly default-on for India buys on 2026-10-12, switched back off on 2026-10-13 -- it blocked 6
+    bullish-breakout calls on an up day that would have made about +750 index points; the pattern record
+    (1 win in 13) does not know the day's regime."""
     raw = os.getenv("TRADE_BRAIN_ENFORCE", "").strip().lower()
-    if raw in {"", "default"}:
-        raw = "buy"
-    if raw in {"0", "false", "no", "off", "none"}:
+    if raw in {"", "0", "false", "no", "off", "none", "default"}:
         return False
     if raw in {"1", "true", "yes", "on", "all"}:
         return True
@@ -71,12 +79,14 @@ def assess(
     now: datetime,
     trend: str | None,
     history: list[dict[str, Any]],
+    day_move_pct: float | None = None,
 ) -> Verdict:
     """``history`` = recent CLOSED trades (dicts with instrument, action, pnl, created_at and the
     saved ``signal``), in any order."""
     action = str(signal.get("action") or "").upper()
     key = _pattern(signal)
     buy = action.startswith("BUY")
+    d_dir = _direction(action)
     score, why = 0.0, []
 
     # track record of this exact setup, pooled across indices
@@ -87,7 +97,18 @@ def assess(
         wins = sum(float(t["pnl"]) > 0 for t in mine)
         rate = wins / len(mine)
         label = f"{key[0]} / {key[1]}" if key[0] and key[1] else (key[1] or key[0] or "this setup")
-        if net < 0 and rate <= 0.25:
+        trend_day = (
+            key[1] in BREAKOUTS
+            and day_move_pct is not None
+            and d_dir != 0
+            and day_move_pct * d_dir >= TREND_DAY_PCT
+        )
+        if net < 0 and rate <= 0.25 and trend_day:
+            why.append(
+                f"{label} has lost ({wins} of {len(mine)} won) -- but the day is already "
+                f"{day_move_pct:+.1f}% from the open, a trend day, so the record is not held against it"
+            )
+        elif net < 0 and rate <= 0.25:
             score -= 3
             why.append(f"{label} has lost: {wins} of {len(mine)} won, net {net:+,.0f}")
         elif net > 0 and rate >= 0.60:
@@ -126,6 +147,24 @@ def assess(
     return Verdict(take=score >= 0, score=score, reasons=why + ([f"({', '.join(ctx)})"] if ctx else []))
 
 
+def _day_move_pct(instrument: str, now: datetime, price: float | None) -> float | None:
+    """How far the index is from today's first tick (+ = up), percent. None if unknown."""
+    try:
+        from index_ai import market_log
+
+        day = now.date().isoformat()
+        with market_log.connect() as db:
+            row = db.execute(
+                "SELECT ltp FROM ticks WHERE session=? AND instrument=? AND ts>=? AND ltp>0 ORDER BY id LIMIT 1",
+                (day, instrument.upper(), f"{day}T09:15"),
+            ).fetchone()
+        if not row or not price:
+            return None
+        return (float(price) / float(row[0]) - 1.0) * 100.0
+    except Exception:
+        return None
+
+
 def assess_live(
     signal: dict[str, Any], instrument: str, trend: str | None
 ) -> dict[str, Any] | None:
@@ -135,7 +174,11 @@ def assess_live(
         from index_ai.market_clock import now_ist
 
         hist = [t for t in recent_trades(400) if str(t.get("status")) == "CLOSED"]
-        return assess(signal, instrument, now=now_ist(), trend=trend, history=hist).to_dict()
+        now = now_ist()
+        move = _day_move_pct(instrument, now, signal.get("price"))
+        v = assess(signal, instrument, now=now, trend=trend, history=hist, day_move_pct=move).to_dict()
+        v["day_move_pct"] = None if move is None else round(move, 2)
+        return v
     except Exception:
         return None
 

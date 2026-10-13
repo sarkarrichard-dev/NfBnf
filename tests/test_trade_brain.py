@@ -78,12 +78,24 @@ def test_crypto_track_record_rule_reads_the_crypto_journal(monkeypatch):
     assert tb.assess_crypto("cpr_trend", "BTCUSD", "long")["verdict"] == "TAKE"
 
 
-def test_enforcement_defaults_to_india_buys_only_and_is_switchable(monkeypatch):
+def test_enforcement_is_off_by_default_and_switchable_per_lane(monkeypatch):
     monkeypatch.delenv("TRADE_BRAIN_ENFORCE", raising=False)
-    assert tb.enforce("buy") and not tb.enforce("sell") and not tb.enforce("crypto")
+    assert not tb.enforce("buy") and not tb.enforce("sell") and tb.enforcing_lanes() == []
     monkeypatch.setenv("TRADE_BRAIN_ENFORCE", "false")
     assert not tb.enforce("buy") and tb.enforcing_lanes() == []
     monkeypatch.setenv("TRADE_BRAIN_ENFORCE", "true")
     assert tb.enforcing_lanes() == ["buy", "sell", "crypto"]
     monkeypatch.setenv("TRADE_BRAIN_ENFORCE", "buy, crypto")
     assert tb.enforcing_lanes() == ["buy", "crypto"]
+
+
+def test_a_losing_breakout_record_is_not_held_against_a_trend_day():
+    hist = [_t(-700, i=i) for i in range(11)] + [_t(500, i=20)]  # breakout_resistance: 1 of 12 won
+    quiet = tb.assess(SIG, "NIFTY", now=NOW, trend="UP", history=hist, day_move_pct=0.2)
+    trend_day = tb.assess(SIG, "NIFTY", now=NOW, trend="UP", history=hist, day_move_pct=0.9)
+    assert not quiet.take and quiet.score == -3
+    assert trend_day.take and trend_day.score == 0 and "trend day" in trend_day.reasons[0]
+    # the same up-day does nothing for a breakdown put, and a DOWN day is what helps puts
+    put = {**SIG, "action": "BUY_PUT", "entry_quality": "breakout_resistance"}
+    assert not tb.assess(put, "NIFTY", now=NOW, trend=None, history=hist, day_move_pct=0.9).take
+    assert tb.assess(put, "NIFTY", now=NOW, trend=None, history=hist, day_move_pct=-0.9).take
