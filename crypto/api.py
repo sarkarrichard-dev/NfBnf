@@ -56,6 +56,8 @@ def crypto_status() -> dict:
             "ak_roxx_pro": s.ak_roxx_enabled,
             "cpr_trend": s.cpr_trend_enabled,
             "rsi_adx_trend": s.rsi_adx_trend_enabled,
+            "smc_retest_4h": s.smc_retest_enabled,
+            "alphatrend_4h": s.alphatrend_enabled,
             "btc_daily_straddle": s.btc_straddle_enabled,
             "btc_us_skip_strangle": s.btc_strangle_enabled,
         },
@@ -516,6 +518,8 @@ def set_config(
     ak_roxx_enabled: bool | None = Body(None, embed=True),
     cpr_trend_enabled: bool | None = Body(None, embed=True),
     rsi_adx_trend_enabled: bool | None = Body(None, embed=True),
+    smc_retest_enabled: bool | None = Body(None, embed=True),
+    alphatrend_enabled: bool | None = Body(None, embed=True),
     btc_straddle_enabled: bool | None = Body(None, embed=True),
     btc_strangle_enabled: bool | None = Body(None, embed=True),
     nbreak_allround: bool | None = Body(None, embed=True),
@@ -558,6 +562,10 @@ def set_config(
         values["CRYPTO_CPR_TREND_ENABLED"] = "true" if cpr_trend_enabled else "false"
     if rsi_adx_trend_enabled is not None:
         values["CRYPTO_RSI_ADX_TREND_ENABLED"] = "true" if rsi_adx_trend_enabled else "false"
+    if smc_retest_enabled is not None:
+        values["CRYPTO_SMC_RETEST_ENABLED"] = "true" if smc_retest_enabled else "false"
+    if alphatrend_enabled is not None:
+        values["CRYPTO_ALPHATREND_ENABLED"] = "true" if alphatrend_enabled else "false"
     if btc_straddle_enabled is not None:
         values["CRYPTO_BTC_STRADDLE_ENABLED"] = "true" if btc_straddle_enabled else "false"
     if btc_strangle_enabled is not None:

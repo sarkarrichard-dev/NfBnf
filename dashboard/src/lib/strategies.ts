@@ -31,7 +31,7 @@ export type StrategyDef = {
   name: string
   kind: 'crypto' | 'index'
   /** which lane / status block reports it */
-  statusKey: 'ny_n_break' | 'ichimoku' | 'ak_roxx_pro' | 'cpr_trend' | 'rsi_adx_trend' | 'index_options' | 'futures'
+  statusKey: 'ny_n_break' | 'ichimoku' | 'ak_roxx_pro' | 'cpr_trend' | 'rsi_adx_trend' | 'smc_retest_4h' | 'alphatrend_4h' | 'index_options' | 'futures'
   engine: string
   instrument: string
   timeframe: string
@@ -187,6 +187,42 @@ export const STRATEGIES: StrategyDef[] = [
       { key: 'adx_min', label: 'Min ADX (trend filter)', group: 'signal', type: 'int', default: 25, min: 10, max: 50 },
       ...TRAIL,
     ],
+  },
+  {
+    id: 'smc_retest_4h',
+    name: 'SMC Break + Retest (4h)',
+    kind: 'crypto',
+    statusKey: 'smc_retest_4h',
+    engine: '4h · swing break of structure, limit order at the broken level',
+    instrument: 'BTC / ETH / SOL / XRP / BNB / DOGE perp',
+    timeframe: '4h',
+    side: 'buying',
+    teaser: 'A slow structure strategy on 4-hour candles that waits for a pullback to a broken level with a resting limit order. Paper only while it proves itself.',
+    blurb:
+      'Richard, 2026-10-14: re-tested the Smart Money Concepts ideas with realistic execution (limit orders, maker fees, 1h and 4h candles). Of everything tested only this survived: when the 4h chart breaks a swing high or low, a limit order rests at the broken level; stop at the opposite swing extreme, target twice the risk. Entries and target fills pay the cheaper maker fee; stops pay the taker fee plus slippage. Backtest +$13.95 per $1,000 trade over 91 trades with both halves of the history positive, but it is a handful of trades a week and the result is marginal (t-stat 0.7 to 2.8 across swing sizes). PAPER ONLY: the live executor cannot send limit orders yet, so it never trades real money even if it clears the readiness bar.',
+    reads: 'On a closed 4h candle, when price breaks a swing high or low, rest a limit at the broken level for up to 20 bars. Stop at the opposite swing extreme, target 2R, out after 100 bars.',
+    backtest: { window: '18 months, 7 coins, 4h, limit entries', net: '+$13.95/trade', trades: 91, note: 'marginal; judged forward on paper' },
+    paperDefault: true,
+    builder: false,
+    params: [],
+  },
+  {
+    id: 'alphatrend_4h',
+    name: 'AlphaTrend Flips (4h)',
+    kind: 'crypto',
+    statusKey: 'alphatrend_4h',
+    engine: '4h · AlphaTrend (multiplier 4) flip, limit order at the signal close',
+    instrument: 'BTC / ETH / SOL / XRP / BNB / DOGE perp',
+    timeframe: '4h',
+    side: 'buying',
+    teaser: 'A trend-flip indicator on 4-hour candles with a safety stop. Fragile in testing, so it is paper only and judged on forward results.',
+    blurb:
+      'Richard, 2026-10-06 (Pine script) re-tested 2026-10-14 with limit entries on 4h candles. Positive only when the indicator multiplier is 3 or higher (1.5 to 2.5 lose), which is why it is called fragile. Mult 4 with a 4% safety stop: +$39 per $1,000 trade over 65 trades, 6 of 7 coins positive, but the settings were picked from a small grid so expect it to come in lower. A flip rests a limit at the signal close; an opposite flip exits at the next open. PAPER ONLY.',
+    reads: 'On a closed 4h candle with a BUY or SELL flip, rest a limit at that close for up to 2 bars. Exit on the opposite flip at the next open or a 4% safety stop.',
+    backtest: { window: '18 months, 7 coins, 4h, limit entries', net: '+$39/trade (mult 4, 4% stop)', trades: 65, note: 'fragile: best of a small grid' },
+    paperDefault: true,
+    builder: false,
+    params: [],
   },
   {
     id: 'index_options',

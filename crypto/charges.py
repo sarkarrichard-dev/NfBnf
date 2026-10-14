@@ -146,12 +146,16 @@ def round_trip_cost_usd(
     *,
     book: dict | None = None,
     taker: bool = True,
+    maker_entry: bool = False,
+    maker_exit: bool = False,
 ) -> float:
-    """Fee (both sides) + slippage (both sides) for opening and closing a position."""
-    fee = fee_usd(notional_usd, taker=taker) * 2.0
+    """Fee + slippage for opening and closing a position. A resting limit leg (maker_entry / maker_exit,
+    or taker=False for both) pays the maker fee and no slippage; a market leg pays the taker fee + half-spread."""
+    me, mx = maker_entry or not taker, maker_exit or not taker
+    fee = fee_usd(notional_usd, taker=not me) + fee_usd(notional_usd, taker=not mx)
     slip_per_unit = half_spread_usd(symbol, mark_price, book=book)
     coins = abs(float(size)) * float(contract_value)
-    slip = slip_per_unit * coins * 2.0
+    slip = slip_per_unit * coins * ((not me) + (not mx))
     return fee + slip
 
 

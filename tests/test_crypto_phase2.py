@@ -339,6 +339,8 @@ def test_lane_noop_when_disabled(monkeypatch):
     monkeypatch.setenv("CRYPTO_AK_ROXX_ENABLED", "false")
     monkeypatch.setenv("CRYPTO_CPR_TREND_ENABLED", "false")
     monkeypatch.setenv("CRYPTO_RSI_ADX_TREND_ENABLED", "false")
+    monkeypatch.setenv("CRYPTO_SMC_RETEST_ENABLED", "false")
+    monkeypatch.setenv("CRYPTO_ALPHATREND_ENABLED", "false")
     assert lanes.scan_crypto_paper() == []
     assert lanes.enabled() is False
 
@@ -737,3 +739,25 @@ def test_prune_removed_strategy_leaves_btc_straddle_slot_alone(paper_env, monkey
     assert st["btc_daily_straddle:BTCUSD"]["position"]["strike"] == 83800.0
     rows = [r for r in journal.recent() if r.get("strategy") == "btc_daily_straddle"]
     assert rows == []  # never force-closed
+
+
+def test_4h_limit_strategies_are_paper_only_and_costed_as_limit_orders():
+    from crypto import charges, lanes
+    from index_ai.strategy_performance import CRYPTO_PAPER_ONLY
+
+    assert lanes.PAPER_ONLY == CRYPTO_PAPER_ONLY == {"smc_retest_4h", "alphatrend_4h"}
+    assert {"smc_retest_4h", "alphatrend_4h"} <= set(lanes._SIMPLE)
+    both_market = charges.round_trip_cost_usd(1000.0, "BTCUSD", 60000.0, 1, 0.001)
+    limit_in_target_out = charges.round_trip_cost_usd(
+        1000.0, "BTCUSD", 60000.0, 1, 0.001, maker_entry=True, maker_exit=True
+    )
+    limit_in_stop_out = charges.round_trip_cost_usd(1000.0, "BTCUSD", 60000.0, 1, 0.001, maker_entry=True)
+    assert limit_in_target_out < limit_in_stop_out < both_market
+    assert abs(limit_in_target_out - 2 * charges.fee_usd(1000.0, taker=False)) < 1e-9  # no slippage on limits
+
+
+def test_4h_strategy_modules_selfcheck():
+    import runpy
+
+    runpy.run_module("crypto.strategies.smc_retest", run_name="__main__")
+    runpy.run_module("crypto.strategies.alphatrend_flip", run_name="__main__")

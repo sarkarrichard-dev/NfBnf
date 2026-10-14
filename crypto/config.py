@@ -130,6 +130,10 @@ class CryptoSettings:
     # RESULTS.md) — the lane hardcodes it to just those three
     # (lanes._STRATEGY_SYMBOLS), not the full symbol list, on purpose.
     rsi_adx_trend_enabled: bool
+    # 4h limit-order candidates from the 2026-10-14 realistic-execution re-test (research/realistic_replay.py):
+    # SMC swing break + limit retest, and AlphaTrend flips. PAPER ONLY (lanes.PAPER_ONLY).
+    smc_retest_enabled: bool
+    alphatrend_enabled: bool
     # Lane-level trading window, IST, 24h "HH:MM". NEW ENTRIES fire only inside
     # this window (default 16:00–06:00 — the evening + overnight, US/crypto-active
     # hours); the daytime belongs to the Indian lanes. Open positions are managed
@@ -233,6 +237,8 @@ def crypto_settings() -> CryptoSettings:
         vp_edge_enabled=_b("CRYPTO_VP_EDGE_ENABLED", False),
         cpr_trend_enabled=_b("CRYPTO_CPR_TREND_ENABLED", True),
         rsi_adx_trend_enabled=_b("CRYPTO_RSI_ADX_TREND_ENABLED", True),
+        smc_retest_enabled=_b("CRYPTO_SMC_RETEST_ENABLED", True),
+        alphatrend_enabled=_b("CRYPTO_ALPHATREND_ENABLED", True),
         session_start=os.getenv("CRYPTO_SESSION_START", "16:00").strip(),
         session_end=os.getenv("CRYPTO_SESSION_END", "06:00").strip(),
         ny_start=os.getenv("CRYPTO_NY_START", "18:00").strip(),

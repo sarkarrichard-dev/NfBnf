@@ -138,7 +138,19 @@ def _enabled_strategies(s) -> list[str]:
         out.append("cpr_trend")
     if s.rsi_adx_trend_enabled:
         out.append("rsi_adx_trend")
+    if s.smc_retest_enabled:
+        out.append("smc_retest_4h")
+    if s.alphatrend_enabled:
+        out.append("alphatrend_4h")
     return out
+
+
+# Limit-order 4h strategies (research/realistic_replay.py, 2026-10-14): paper only. Their entries are resting
+# limits and their exits partly limits, which the live executor cannot send yet, so they never go live even
+# when the readiness bar is cleared (crypto_live_pairs excludes them too).
+PAPER_ONLY = frozenset({"smc_retest_4h", "alphatrend_4h"})
+# slow strategies hold longer than the lane's default 1-day cap (smc: up to 100 4h bars; alphatrend: until it flips)
+_MAX_HOLD_DAYS = {"smc_retest_4h": 20, "alphatrend_4h": 60}
 
 
 # Strategies proven on only a subset of the configured symbols — see
@@ -248,6 +260,33 @@ def _vp_edge_cfg(s):
     return VpEdgeConfig(**_tuned("vp_edge"), trail=_trail_cfg(s))
 
 
+def _smc_retest_cfg(s):
+    from crypto.strategies.smc_retest import SmcRetestConfig
+
+    return SmcRetestConfig()
+
+
+def _alphatrend_cfg(s):
+    from crypto.strategies.alphatrend_flip import AlphaTrendFlipConfig
+
+    return AlphaTrendFlipConfig()
+
+
+_FRAMES_4H: dict[tuple[str, float], tuple[float, pd.DataFrame]] = {}
+
+
+def _closed_4h(sym: str, days: float, client) -> pd.DataFrame:
+    """4h candles change once per 4 hours, but the scan runs every minute and 160 days is two requests:
+    reuse the frame for 5 minutes (the lane acts on closed bars only, so a 5-minute-old frame loses nothing)."""
+    now = time.time()
+    hit = _FRAMES_4H.get((sym, days))
+    if hit and now - hit[0] < 300:
+        return hit[1]
+    df = _closed(market_data.candles(sym, "4h", days=days, client=client))
+    _FRAMES_4H[(sym, days)] = (now, df)
+    return df
+
+
 def _rsi_adx_trend_cfg(s):
     from crypto.strategies.rsi_adx_trend import RsiAdxTrendConfig
 
@@ -267,7 +306,15 @@ _SIMPLE: dict[str, "Any"] = {}
 
 
 def _register_simple() -> None:
-    from crypto.strategies import ak_roxx_pro, bb_reversal, ema_jaguar, rsi_adx_trend, vp_edge
+    from crypto.strategies import (
+        ak_roxx_pro,
+        alphatrend_flip,
+        bb_reversal,
+        ema_jaguar,
+        rsi_adx_trend,
+        smc_retest,
+        vp_edge,
+    )
 
     _SIMPLE.update(
         {
@@ -276,6 +323,8 @@ def _register_simple() -> None:
             "vp_edge": lambda s: (vp_edge, "15m", 6, _vp_edge_cfg(s)),
             "ak_roxx_pro": lambda s: (ak_roxx_pro, _ak_roxx_cfg(s).timeframe, 20, _ak_roxx_cfg(s)),
             "rsi_adx_trend": lambda s: (rsi_adx_trend, "1h", 20, _rsi_adx_trend_cfg(s)),
+            "smc_retest_4h": lambda s: (smc_retest, "4h", 160, _smc_retest_cfg(s)),
+            "alphatrend_4h": lambda s: (alphatrend_flip, "4h", 160, _alphatrend_cfg(s)),
         }
     )
 
@@ -519,7 +568,11 @@ def _scan(s, client: DeltaClient | None) -> list[dict[str, Any]]:
                     day, frame = crypto_day(now_utc), c5
                 else:
                     mod, tf, days_n, cfg = _SIMPLE[strat](s)
-                    fr = _closed(market_data.candles(sym, tf, days=days_n, client=client))
+                    fr = (
+                        _closed_4h(sym, days_n, client)
+                        if tf == "4h"
+                        else _closed(market_data.candles(sym, tf, days=days_n, client=client))
+                    )
                     # ak_roxx_pro's own exit is its channel band, not the shared
                     # P&L trail (see its cfg.trail docstring) — its step()
                     # doesn't take live_price.
@@ -539,7 +592,9 @@ def _scan(s, client: DeltaClient | None) -> list[dict[str, Any]]:
                 if (
                     action != "exit"
                     and slot.get("position")
-                    and _hold_exceeded(slot["position"], now_utc, s.max_hold_days)
+                    and _hold_exceeded(
+                        slot["position"], now_utc, _MAX_HOLD_DAYS.get(strat, s.max_hold_days)
+                    )
                 ):
                     action = "exit"
                     ev = {
@@ -606,7 +661,7 @@ def _scan(s, client: DeltaClient | None) -> list[dict[str, Any]]:
                         open_by_coin.get(sym, 0),
                         frame,
                         client=client,
-                        live=live and (strat, sym) in live_pairs,
+                        live=live and (strat, sym) in live_pairs and strat not in PAPER_ONLY,
                         live_wallet=live_wallet,
                     )
                     if slot.get("position"):
@@ -1165,6 +1220,7 @@ def _apply_entry(
         entry_reason=ev.get("reason"),
         features=snapshot,
     )
+    pos["limit_entry"] = bool(ev.get("limit_entry"))  # a resting limit fill: maker fee, no slippage
     slot["position"] = pos
     ev.update(
         size=fill_size,
@@ -1268,7 +1324,13 @@ def _build_exit_row(ev, slot, strat, sym, fx) -> dict[str, Any] | None:
     coins = float(pos["size"]) * float(pos["contract_value"])
     gross = (exit_px - float(pos["entry_price"])) * direction * coins
     cost = round_trip_cost_usd(
-        float(pos["notional_usd"]), sym, exit_px, float(pos["size"]), float(pos["contract_value"])
+        float(pos["notional_usd"]),
+        sym,
+        exit_px,
+        float(pos["size"]),
+        float(pos["contract_value"]),
+        maker_entry=bool(pos.get("limit_entry")),
+        maker_exit=bool(ev.get("maker_exit")),
     )
     exit_time = ev.get("ts") or datetime.now(timezone.utc).isoformat()
     funding = charges.funding_cost_usd(
@@ -1468,6 +1530,8 @@ if __name__ == "__main__":  # self-check — a fully-disabled lane is a no-op
         vp_edge_enabled=False,
         cpr_trend_enabled=False,
         rsi_adx_trend_enabled=False,
+        smc_retest_enabled=False,
+        alphatrend_enabled=False,
         trading_mode="PAPER",
         live_armed=False,
     )

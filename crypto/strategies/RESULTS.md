@@ -414,3 +414,24 @@ series. Crypto 1h and 5m, gold (PAXG, XAUT) 5m, NIFTY/BANKNIFTY 5m.
 Verdict: no directional edge; the band is a fair volatility estimate, not better than a trailing one.
 Wired only as optional UNSCORED context on crypto brain verdicts (`index_ai/forecast_chronos.py`,
 ENABLE_CHRONOS_CONTEXT=true and `pip install -e ".[forecast]"`); it never changes a verdict.
+
+## Realistic-execution re-test: limit orders, 1h and 4h -- 2026-10-14
+
+`research/realistic_replay.py`, `research/alpha_stop_test.py`: the SMC, AlphaTrend and Chronos ideas re-run with resting
+LIMIT entries (a missed fill stays missed), limit targets (maker fee, no slippage), market stops (taker + 2 bps), stop first
+inside a bar, $1,000 per trade, 18 months of 1h candles (4h resampled), 7 crypto coins.
+
+| Idea | 1h | 4h |
+|---|---|---|
+| SMC swing break, limit at the broken level | negative | **+$13.95/trade, 91 trades, halves +842/+427**, positive for swing 10-40 (t 0.7-2.8) |
+| AlphaTrend flips, limit at the signal close | negative | positive only at multiplier >= 3: mult 3 +$12.39 (98 trades); mult 4 +$26.09; with a 4% safety stop mult 4 +$39.41 (65 trades, 6/7 coins) |
+| SMC order-block retest | negative | negative even before costs |
+| Chronos median direction | negative | negative |
+
+Caveats: about 24 settings looked at (some positives are chance); AlphaTrend's worst equity drop -$2,257 without a stop; no
+fill-queue model, so real limit fills will be fewer than the replay's.
+
+Wired as PAPER-ONLY lanes `smc_retest_4h` and `alphatrend_4h` (mult 4, 4% stop) -- `crypto/strategies/smc_retest.py`,
+`alphatrend_flip.py`, `crypto/lanes.py` (`PAPER_ONLY`). `research/module_vs_replay.py` drives the lane modules bar by bar
+against the replay: same trades and P&L on BTC/SOL/XRP/BNB/DOGE (ETH off by one trade at the window edge). Go-live needs
+limit-order support in the executor plus the usual 30 trades / 14 days net positive.

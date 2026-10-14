@@ -382,6 +382,8 @@ def crypto_live_readiness() -> list[dict[str, Any]]:
 
 
 CRYPTO_PAIR_MIN_TRADES = 5
+# limit-order 4h strategies that must never get a real order (kept equal to crypto.lanes.PAPER_ONLY by a test)
+CRYPTO_PAPER_ONLY = frozenset({"smc_retest_4h", "alphatrend_4h"})
 
 
 def crypto_live_pairs() -> set[tuple[str, str]]:
@@ -392,7 +394,7 @@ def crypto_live_pairs() -> set[tuple[str, str]]:
     Every other pair keeps paper-trading alongside -- arming used to send
     every enabled strategy on every coin live at once, losers included.
     """
-    ready = {r["strategy"] for r in crypto_live_readiness() if r["ready"]}
+    ready = {r["strategy"] for r in crypto_live_readiness() if r["ready"]} - CRYPTO_PAPER_ONLY
     return {
         (row["strategy"], row["instrument"])
         for row in _crypto_rows()
@@ -416,6 +418,8 @@ def crypto_live_pair_table() -> list[dict[str, Any]]:
         why = (
             None
             if pair in allowed
+            else "paper only: limit-order strategy, no live order path yet"
+            if row["strategy"] in CRYPTO_PAPER_ONLY
             else f"strategy not ready: {strat.get('why_not')}"
             if not strat.get("ready")
             else f"only {row['trades']} trades on this coin (needs {CRYPTO_PAIR_MIN_TRADES})"

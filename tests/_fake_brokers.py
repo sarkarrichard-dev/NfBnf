@@ -241,6 +241,8 @@ def setup_live_crypto_lane(
     monkeypatch.setenv("CRYPTO_AK_ROXX_ENABLED", "false")
     monkeypatch.setenv("CRYPTO_CPR_TREND_ENABLED", "false")
     monkeypatch.setenv("CRYPTO_RSI_ADX_TREND_ENABLED", "false")
+    monkeypatch.setenv("CRYPTO_SMC_RETEST_ENABLED", "false")
+    monkeypatch.setenv("CRYPTO_ALPHATREND_ENABLED", "false")
     monkeypatch.setenv("CRYPTO_USDINR", "88")
 
     monkeypatch.setattr(journal, "STATE_PATH", tmp_path / "state.json")
