@@ -183,7 +183,7 @@ Plans:
   3. Subscriber can pause their own account's automated trading without affecting any other subscriber's trading
   4. When a subscriber's risk gate tightens their exposure, that subscriber sees the tightened state plainly on their own dashboard rather than it being applied silently
 
-**Plans**: 1/10 plans executed
+**Plans**: 2/10 plans executed
 **UI hint**: yes
 
 Plans:
@@ -193,7 +193,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 05-02-PLAN.md — India journals, state, models, commentary, HF folder and Telegram stamps move into the subscriber's home; brain trainer reads the same home (ISOL-01)
+- [x] 05-02-PLAN.md — India journals, state, models, commentary, HF folder and Telegram stamps move into the subscriber's home; brain trainer reads the same home (ISOL-01)
 - [ ] 05-03-PLAN.md — Single-server lock, Dhan login state, commodities, the crypto section and the server log move into the home; crypto market data stays shared via CRYPTO_SHARED; two servers on one checkout (ISOL-01)
 
 **Wave 3** *(blocked on Wave 2 completion)*
@@ -295,7 +295,7 @@ run in parallel if that's preferred later — flagged here, not assumed.
 | 2. Order Placing & Tracking | 7/7 | Complete    | 2026-10-01 |
 | 3. Exit Optimisation | 6/6 | Complete    | 2026-10-03 |
 | 4. Dashboard UI/UX | 3/3 | Complete    | 2026-10-03 |
-| 5. Tenant Isolation Foundation | 1/10 | In Progress|  |
+| 5. Tenant Isolation Foundation | 2/10 | In Progress|  |
 | 6. Broker Connection & Credential Vault | 0/TBD | Not started | - |
 | 7. Per-Subscriber Trading Safety | 0/TBD | Not started | - |
 | 8. Subscriber Reporting & Notifications | 0/TBD | Not started | - |

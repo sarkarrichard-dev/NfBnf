@@ -3,16 +3,16 @@ gsd_state_version: 1.0
 current_phase: 05
 current_phase_name: Tenant Isolation Foundation
 status: executing
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-10-16T22:56:33.203Z"
+stopped_at: Completed 05-02-PLAN.md
+last_updated: "2026-10-16T23:04:35.819Z"
 last_activity: 2026-10-17
 last_activity_desc: Phase 05 execution started
-state_head: 4d2896ed6b4766e85fb43d9fa03fa9ed2c323086
+state_head: 42abc0f47688b80aaebd2f15fbd71a6d82a0b0eb
 progress:
   total_phases: 10
   completed_phases: 4
   total_plans: 30
-  completed_plans: 21
+  completed_plans: 22
   percent: 40
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-30)
 ## Current Position
 
 Phase: 05 (Tenant Isolation Foundation) — EXECUTING
-Plan: 2 of 10
+Plan: 3 of 10
 Status: Ready to execute
 Last activity: 2026-10-17 — Phase 05 execution started
 
@@ -82,6 +82,7 @@ Progress: [████░░░░░░] 40%
 | Phase 04 P02 | 11 min | 3 tasks | 6 files |
 | Phase 04 P03 | 7 min | 2 tasks | 1 files |
 | Phase 05 P01 | 40 min | 3 tasks | 10 files |
+| Phase 05 P02 | 15 min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -127,6 +128,7 @@ Recent decisions affecting current work:
 - [Phase 04]: Phase 04-02: Data health verdicts (amber/red) are decided in Python from the market clock and pinned by pytest; chain age via mode=ro index seek, spread age via 256 KB file tail; panel sits at top of Index Options page
 - [Phase 04]: Phase 04-03: phase gate passed read-only on real data (collect 0.024 s, pair view 0.027 s), money-path diff empty, ruff 7, locks 13, pytest 852 passed + known weekend-only commodities failure; Richard's end-of-phase look still pending
 - [Phase 05]: 05-01: TENANT_HOME unset keeps every path byte-for-byte today's; unreadable pause.json fails closed for new entries; bad/missing limit in a subscriber home holds size at 1 lot / $1
+- [Phase 05]: 05-02: stock ATR cache stays shared; brain.store reader moved with its writer to TENANT_DIR — Market data is the same for everyone; a subscriber must never train on Richard's journal
 
 ### Pending Todos
 
@@ -148,6 +150,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-16T22:56:32.542Z
-Stopped at: Completed 05-01-PLAN.md
+Last session: 2026-10-16T23:04:35.159Z
+Stopped at: Completed 05-02-PLAN.md
 Resume file: None
