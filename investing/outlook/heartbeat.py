@@ -8,6 +8,7 @@ dashboard's "Run heartbeat" button; nothing here starts a background thread on i
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -22,6 +23,20 @@ from investing.outlook.sources.base import ResultsProvider, Source
 from investing.outlook.store import Store
 
 STALE_AFTER_SEC = 6 * 3600
+# The LLM reads one headline per call. A first beat can hold ~500 headlines, which took the button
+# 30+ minutes ("RUNNING..." with nothing shown). So the LLM only gets the newest few per beat and a
+# time budget; the rest are tagged by the keyword rules at once. Three failures in a row (rate
+# limit, bad key) switch the LLM off for the rest of the beat.
+LLM_MAX_PER_BEAT = 60
+LLM_BUDGET_SECONDS = 90.0
+LLM_MAX_FAILS_IN_A_ROW = 3
+
+
+def _env_number(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, "") or default)
+    except ValueError:
+        return default
 
 
 def run_once(
@@ -48,15 +63,29 @@ def run_once(
     # brain
     rules = RulesTagger(g)
     done, sigs = [], []
-    for item in store.untagged():
+    llm_max = int(_env_number("OUTLOOK_LLM_MAX", LLM_MAX_PER_BEAT))
+    llm_budget = _env_number("OUTLOOK_LLM_BUDGET_S", LLM_BUDGET_SECONDS)
+    llm_t0, llm_used, llm_fails = time.monotonic(), 0, 0
+    for item in store.untagged():  # newest first
         tagged: list[Signal] | None = None
         if llm is not None:
-            try:
-                tagged = llm.tag(item)
-            except Exception:  # noqa: BLE001 - fall back to rules, never stall
-                tagged = None
-            if tagged is None:
-                summary["llm_fallbacks"] += 1
+            if (
+                llm_used < llm_max
+                and llm_fails < LLM_MAX_FAILS_IN_A_ROW
+                and time.monotonic() - llm_t0 < llm_budget
+            ):
+                llm_used += 1
+                try:
+                    tagged = llm.tag(item)
+                except Exception:  # noqa: BLE001 - fall back to rules, never stall
+                    tagged = None
+                if tagged is None:
+                    summary["llm_fallbacks"] += 1
+                    llm_fails += 1
+                else:
+                    llm_fails = 0
+            else:
+                summary["llm_skipped"] = summary.get("llm_skipped", 0) + 1
         sigs.extend(tagged if tagged is not None else rules.tag(item))
         done.append(item.id)
     summary["signals"] = store.add_signals(sigs)

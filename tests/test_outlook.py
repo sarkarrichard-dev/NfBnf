@@ -304,3 +304,36 @@ def test_overlapping_beats_are_refused(client):
         assert client.post("/api/investing/outlook/beat").status_code == 409
     finally:
         outlook_api._beat_lock.release()
+
+
+def test_llm_only_reads_the_newest_few_per_beat(monkeypatch, store, g):
+    monkeypatch.setenv("OUTLOOK_LLM_MAX", "2")
+    calls = []
+
+    class Counting:
+        mode = "llm"
+
+        def tag(self, it):
+            calls.append(it.id)
+            return []
+
+    items = [item(f"Maruti Suzuki shares surge on strong sales {i}", f"a{i}") for i in range(5)]
+    s_ = heartbeat.run_once(store, g, [FakeSource("s", items)], llm=Counting())
+    assert len(calls) == 2
+    assert s_["llm_skipped"] == 3 and s_["tagged"] == 5  # the rest went through the keyword rules
+
+
+def test_llm_switches_off_after_three_failures_in_a_row(monkeypatch, store, g):
+    calls = []
+
+    class Dead:
+        mode = "llm"
+
+        def tag(self, it):
+            calls.append(it.id)
+            return None
+
+    items = [item(f"Maruti Suzuki shares surge on strong sales {i}", f"b{i}") for i in range(6)]
+    s_ = heartbeat.run_once(store, g, [FakeSource("s", items)], llm=Dead())
+    assert len(calls) == 3
+    assert s_["llm_fallbacks"] == 3 and s_["tagged"] == 6
