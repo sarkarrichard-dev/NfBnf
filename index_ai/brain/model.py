@@ -20,12 +20,12 @@ from typing import Any
 import numpy as np
 
 from index_ai.brain.features import FEATURES, unified_features
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 from index_ai.market_clock import now_ist_iso
 
 _log = logging.getLogger(__name__)
 
-MODEL_DIR = MEMORY_DIR / "models"
+MODEL_DIR = TENANT_DIR / "models"
 MODEL_PATH = MODEL_DIR / "brain_model.joblib"
 META_PATH = MODEL_DIR / "brain_meta.json"
 

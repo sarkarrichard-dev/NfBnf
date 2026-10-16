@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from index_ai.brain.features import FEATURES, label, unified_features
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 
 _JSONL_LANES: dict[str, str] = {
     "futures": "futures_journal.jsonl",
@@ -83,7 +83,7 @@ def iter_trades(*, include_backtest: bool = False) -> Iterator[tuple[dict[str, A
     for t in _sqlite_trades():
         yield t, "options_journal", False
     for lane, fname in _JSONL_LANES.items():
-        for t in _read_jsonl(MEMORY_DIR / fname):
+        for t in _read_jsonl(TENANT_DIR / fname):
             t.setdefault("lane", "futures" if lane == "futures" else t.get("lane") or "sell")
             yield t, lane, False
     if include_backtest:

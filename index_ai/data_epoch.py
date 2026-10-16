@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 
-_PATH = MEMORY_DIR / "data_epoch.txt"
+_PATH = TENANT_DIR / "data_epoch.txt"
 
 
 def data_epoch() -> str | None:
@@ -38,7 +38,7 @@ def set_data_epoch(when: datetime | None = None) -> str:
     from index_ai.market_clock import now_ist
 
     ts = (when or now_ist()).isoformat()
-    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    TENANT_DIR.mkdir(parents=True, exist_ok=True)
     _PATH.write_text(ts, encoding="utf-8")
     return ts
 
