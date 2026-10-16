@@ -1,0 +1,3 @@
+# Links backed by a quoted passage from a filing or concall. Written by
+#   python -m scripts.linkmap_extract apply
+# Same line format as seed.txt (only L lines). A line here replaces a seed link for the same pair.

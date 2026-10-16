@@ -1,0 +1,21 @@
+# Feeds the heartbeat reads. One per line:  name | url | region (IN = India, INTL = international)
+# Edit freely — a dead URL only shows as a red source in the health strip, nothing breaks.
+# Google News search feeds need no key; swap in any RSS/Atom URL you prefer.
+# Feed URLs here are untested from the build sandbox (no internet) — check the first heartbeat.
+
+# --- India: markets and sectors
+gn:india-markets | https://news.google.com/rss/search?q=Sensex+Nifty+stocks+when:2d&hl=en-IN&gl=IN&ceid=IN:en | IN
+gn:fmcg | https://news.google.com/rss/search?q=FMCG+India+demand+when:3d&hl=en-IN&gl=IN&ceid=IN:en | IN
+gn:autos | https://news.google.com/rss/search?q=India+auto+sales+passenger+vehicles+when:3d&hl=en-IN&gl=IN&ceid=IN:en | IN
+gn:banks | https://news.google.com/rss/search?q=India+banks+NBFC+RBI+when:3d&hl=en-IN&gl=IN&ceid=IN:en | IN
+gn:it | https://news.google.com/rss/search?q=Indian+IT+services+Infosys+TCS+when:3d&hl=en-IN&gl=IN&ceid=IN:en | IN
+gn:pharma | https://news.google.com/rss/search?q=India+pharma+US+FDA+when:3d&hl=en-IN&gl=IN&ceid=IN:en | IN
+gn:metals-power-infra | https://news.google.com/rss/search?q=India+steel+power+infrastructure+capex+when:3d&hl=en-IN&gl=IN&ceid=IN:en | IN
+gn:results | https://news.google.com/rss/search?q=quarterly+results+Q2+net+profit+India+when:2d&hl=en-IN&gl=IN&ceid=IN:en | IN
+
+# --- International: the macro drivers in the link map
+gn:crude | https://news.google.com/rss/search?q=crude+oil+Brent+price+when:2d&hl=en-US&gl=US&ceid=US:en | INTL
+gn:rupee-fed | https://news.google.com/rss/search?q=rupee+dollar+Federal+Reserve+when:2d&hl=en-US&gl=US&ceid=US:en | INTL
+gn:us-tech | https://news.google.com/rss/search?q=Nasdaq+tech+stocks+AI+spending+when:2d&hl=en-US&gl=US&ceid=US:en | INTL
+gn:metals-global | https://news.google.com/rss/search?q=steel+aluminium+copper+gold+prices+when:2d&hl=en-US&gl=US&ceid=US:en | INTL
+gn:geopolitics | https://news.google.com/rss/search?q=war+conflict+tensions+markets+when:2d&hl=en-US&gl=US&ceid=US:en | INTL
