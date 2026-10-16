@@ -14,12 +14,12 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from crypto.config import CRYPTO_MEMORY, crypto_settings
+from crypto.config import CRYPTO_SHARED, crypto_settings
 from crypto.delta.client import DeltaClient
 
 logger = logging.getLogger(__name__)
 
-_CACHE_PATH = CRYPTO_MEMORY / "crypto_products.json"
+_CACHE_PATH = CRYPTO_SHARED / "crypto_products.json"
 _MAX_AGE_SECONDS = 24 * 3600
 _DELIST_AFTER_SECONDS = 7 * 24 * 3600  # a symbol absent this long from /v2/products is really gone
 _SCHEMA = 3  # bump when _pull's shape/filter changes so a stale disk cache is dropped

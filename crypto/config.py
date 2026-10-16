@@ -13,10 +13,13 @@ import re
 from dataclasses import dataclass
 
 from crypto._util import env_float as _f
-from index_ai.config import MEMORY_DIR, _load_env
+from index_ai.config import MEMORY_DIR, TENANT_DIR, _load_env
 
-# crypto journals / caches live alongside the index ones
-CRYPTO_MEMORY = MEMORY_DIR
+# This subscriber's crypto journals, state, models and tuned parameters
+CRYPTO_MEMORY = TENANT_DIR
+# Crypto market data that is the same for everyone: candles, measured spreads and funding,
+# the contract list
+CRYPTO_SHARED = MEMORY_DIR
 
 DELTA_PROD_URL = "https://api.india.delta.exchange"
 

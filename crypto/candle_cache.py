@@ -22,12 +22,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from crypto.config import CRYPTO_MEMORY
+from crypto.config import CRYPTO_SHARED
 from crypto.delta.client import DeltaClient
 
 _log = logging.getLogger(__name__)
 
-CACHE_ROOT = CRYPTO_MEMORY / "crypto_candles"
+CACHE_ROOT = CRYPTO_SHARED / "crypto_candles"
 
 
 def _cache_dir(symbol: str, resolution: str) -> Path:

@@ -19,9 +19,21 @@ MOVED = [
     ("index_ai.token_scheduler", "_STATE_PATH", "dhan_token_schedule.json"),
     ("commodities.lanes", "STATE_PATH", "commodity_state.json"),
     ("commodities.lanes", "JOURNAL_PATH", "commodity_journal.jsonl"),
+    ("crypto.config", "CRYPTO_MEMORY", ""),
+    ("crypto.journal", "STATE_PATH", "crypto_state.json"),
+    ("crypto.journal", "JOURNAL_PATH", "crypto_journal.jsonl"),
+    ("crypto.journal", "BLOCKED_PATH", "crypto_blocked.jsonl"),
+    ("crypto.day_review", "CACHE_PATH", "crypto_day_review.json"),
+    ("crypto.ml.model", "MODEL_DIR", "models"),
+    ("crypto.ml.optimize", "_PARAMS_PATH", "crypto_strategy_params.json"),
 ]
 SHARED = [
     ("commodities.instruments", "UNIVERSE_META_PATH", "commodity_universe.json"),
+    ("crypto.config", "CRYPTO_SHARED", ""),
+    ("crypto.candle_cache", "CACHE_ROOT", "crypto_candles"),
+    ("crypto.charges", "_SAMPLES_PATH", "crypto_spread_samples.jsonl"),
+    ("crypto.charges", "_FUNDING_SAMPLES_PATH", "crypto_funding_samples.jsonl"),
+    ("crypto.delta.products", "_CACHE_PATH", "crypto_products.json"),
 ]
 
 

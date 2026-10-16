@@ -24,14 +24,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from crypto._util import env_float as _pct
-from crypto.config import CRYPTO_MEMORY
+from crypto.config import CRYPTO_SHARED
 from index_ai.market_clock import IST
 
-_SAMPLES_PATH = CRYPTO_MEMORY / "crypto_spread_samples.jsonl"
+_SAMPLES_PATH = CRYPTO_SHARED / "crypto_spread_samples.jsonl"
 _MIN_SAMPLES = 30  # below this, use the bps fallback
 _SAMPLE_WINDOW = 2000  # rows scanned for the running median
 
-_FUNDING_SAMPLES_PATH = CRYPTO_MEMORY / "crypto_funding_samples.jsonl"
+_FUNDING_SAMPLES_PATH = CRYPTO_SHARED / "crypto_funding_samples.jsonl"
 _FUNDING_WINDOW = 2000  # rows scanned when looking up a rate near a settlement
 
 # Delta settles funding 3x/day at these IST clock times — confirmed against
@@ -94,7 +94,7 @@ def sample_spread(symbol: str, book: dict[str, Any] | None) -> None:
             "ask": ask,
             "half_bps": (ask - bid) / 2.0 / mid * 10_000.0,
         }
-        CRYPTO_MEMORY.mkdir(parents=True, exist_ok=True)
+        CRYPTO_SHARED.mkdir(parents=True, exist_ok=True)
         with _SAMPLES_PATH.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row) + "\n")
     except Exception:
@@ -168,7 +168,7 @@ def sample_funding_rate(symbol: str, funding_rate: float | None) -> None:
         if funding_rate is None:
             return
         row = {"t": int(time.time()), "symbol": str(symbol).upper(), "rate": float(funding_rate)}
-        CRYPTO_MEMORY.mkdir(parents=True, exist_ok=True)
+        CRYPTO_SHARED.mkdir(parents=True, exist_ok=True)
         with _FUNDING_SAMPLES_PATH.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row) + "\n")
     except Exception:
@@ -257,7 +257,7 @@ def funding_cost_usd(
 
 
 if __name__ == "__main__":  # self-check
-    _SAMPLES_PATH = CRYPTO_MEMORY / "_no_such_spread_samples.jsonl"  # force the bps fallback
+    _SAMPLES_PATH = CRYPTO_SHARED / "_no_such_spread_samples.jsonl"  # force the bps fallback
     assert abs(fee_usd(1000) - 0.59) < 1e-6, fee_usd(1000)
     assert abs(half_spread_usd("BTCUSD", 60000) - 6.0) < 1e-6  # 1 bp of 60k (fallback)
     assert abs(half_spread_usd("PAXGUSD", 3000) - 0.3) < 1e-9  # 1 bp of 3k
@@ -271,7 +271,7 @@ if __name__ == "__main__":  # self-check
     sample_spread("BTCUSD", {"bids": [], "asks": []})
 
     # --- funding self-check ---
-    _FUNDING_SAMPLES_PATH = CRYPTO_MEMORY / "_no_such_funding_samples.jsonl"
+    _FUNDING_SAMPLES_PATH = CRYPTO_SHARED / "_no_such_funding_samples.jsonl"
     # a window with exactly one settlement (05:30 IST) inside it
     entry = datetime(2026, 9, 20, 0, 0, tzinfo=IST).astimezone(timezone.utc)
     exit_ = datetime(2026, 9, 20, 8, 0, tzinfo=IST).astimezone(timezone.utc)
