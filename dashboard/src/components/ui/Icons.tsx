@@ -33,3 +33,6 @@ export const IconMenu = () => (
 export const IconList = () => (
   <svg {...base}><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3 6h.01M3 12h.01M3 18h.01" /></svg>
 )
+export const IconNetwork = () => (
+  <svg {...base}><circle cx="12" cy="12" r="2.5" /><circle cx="5" cy="6" r="1.8" /><circle cx="19" cy="7" r="1.8" /><circle cx="6" cy="19" r="1.8" /><circle cx="19" cy="18" r="1.8" /><path d="m10 10.5-3.6-3M14 10.7l3.6-2.5M10.2 14l-2.8 3.6M14.2 13.7l3.4 3" /></svg>
+)

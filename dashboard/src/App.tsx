@@ -13,6 +13,7 @@ import {
   IconGear,
   IconChart,
   IconList,
+  IconNetwork,
 } from './components/ui/Icons'
 import { ExecutionPanel } from './components/ExecutionPanel'
 import { JournalPanel } from './components/JournalPanel'
@@ -198,7 +199,7 @@ function App() {
         { id: 'performance', label: 'Strategy P&L', icon: <IconLayers /> },
         { id: 'trades', label: 'Trade history', icon: <IconList /> },
         { id: 'reports', label: 'Reports & PnL', icon: <IconChart /> },
-        { id: 'terminal', label: 'Terminal', icon: <IconGrid /> },
+        { id: 'terminal', label: 'Terminal', icon: <IconNetwork /> },
         { id: 'linkmap', label: 'Link map', icon: <IconLayers /> },
       ],
     },

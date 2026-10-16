@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
+import { fx } from '../../lib/theme'
+import { istTodayDate } from '../../lib/ist'
 import {
   useCompanyImpact,
   useDriverImpact,
@@ -34,11 +36,11 @@ function Panel({
   children: React.ReactNode
 }) {
   return (
-    <section className={cn('flex min-h-0 flex-col border border-[var(--hair)] bg-[var(--panel)]', className)}>
+    <section className={cn(fx.panel, 'flex min-h-0 flex-col rounded-none', className)}>
       <header className="flex items-center gap-2 border-b border-[var(--hair)] bg-black/30 px-2.5 py-1">
         <span className="bg-[var(--acc)] px-1 font-mono text-[10px] font-bold text-[var(--acc-ink)]">{tag}</span>
         <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-300">{title}</h2>
-        <div className="ml-auto font-mono text-[10px] text-slate-500">{right}</div>
+        <div className="ml-auto font-mono text-[10px] tabular-nums text-slate-500">{right}</div>
       </header>
       <div className="min-h-0 flex-1 overflow-auto">{children}</div>
     </section>
@@ -172,9 +174,9 @@ function NetworkGraph({
               x={n.x + n.side * (n.r + 5)}
               y={n.y + 3.5}
               textAnchor={n.side === 1 ? 'start' : 'end'}
-              className="select-none font-mono"
               fontSize="10"
-              fill={on ? 'var(--acc)' : '#d4d4d8'}
+              fill={on ? 'var(--acc)' : undefined}
+              className={cn('select-none font-mono', !on && 'fill-slate-300')}
               fontWeight={on ? 700 : 500}
             >
               {n.row.symbol}
@@ -202,7 +204,7 @@ function NetworkGraph({
       <text x={W - 14} y="22" textAnchor="end" className="font-mono" fontSize="10" fill="var(--up)" letterSpacing="1.5">
         RISES WITH IT ▶
       </text>
-      <text x="14" y={H - 10} className="font-mono" fontSize="9" fill="#71717a">
+      <text x="14" y={H - 10} className="fill-slate-500 font-mono" fontSize="9">
         click = inspect · double-click = re-centre · line weight = link strength · dashed = sector-level link
       </text>
     </svg>
@@ -222,7 +224,7 @@ const CHECK_COLOR: Record<LinkCheck['verdict'], string> = {
 function CheckTag({ c }: { c?: LinkCheck }) {
   if (!c) return <span className="text-slate-700">·</span>
   return (
-    <span className={cn('font-mono text-[9px] uppercase', CHECK_COLOR[c.verdict])} title={`${c.n} obs`}>
+    <span className={cn('font-mono text-[9px] uppercase tabular-nums', CHECK_COLOR[c.verdict])} title={`${c.n} obs`}>
       {c.verdict === 'NOT_SUPPORTED' ? 'no ev.' : c.verdict.slice(0, 4)}
     </span>
   )
@@ -570,7 +572,7 @@ export function TerminalPage() {
                 >
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="text-[12px] font-semibold text-slate-100">{d.label}</span>
-                    <span className="font-mono text-[11px]" style={{ color: tone(d.sign) }}>
+                    <span className="font-mono text-[11px] tabular-nums" style={{ color: tone(d.sign) }}>
                       {d.sign > 0 ? '▲' : '▼'} {'●'.repeat(d.strength)}
                     </span>
                   </span>
@@ -595,7 +597,7 @@ export function TerminalPage() {
         <span>{m ? `${m.counts.stocks} stocks · ${m.counts.links} links · ${m.counts.driver_effects} driver effects` : 'loading map…'}</span>
         <span className={m?.validation ? 'text-[var(--up)]' : 'text-[var(--warn)]'}>
           {m?.validation
-            ? `price check ${m.validation.generated.slice(0, 10)} · ${m.validation.links_checked + m.validation.effects_checked} tested`
+            ? `price check ${istTodayDate(new Date(m.validation.generated))} · ${m.validation.links_checked + m.validation.effects_checked} tested`
             : 'seed links unverified — run scripts.linkmap_validate'}
         </span>
         <span className="ml-auto">scores are relative link strength, not forecasts</span>

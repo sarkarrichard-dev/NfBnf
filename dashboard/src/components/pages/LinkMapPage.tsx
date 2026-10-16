@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { fx } from '../../lib/theme'
+import { istTodayDate } from '../../lib/ist'
 import {
   useCompanyImpact,
   useDriverImpact,
@@ -280,7 +281,7 @@ export function LinkMapPage() {
           : ''}
         Links are hand-written and unverified until the price check has run
         {m?.validation
-          ? ` (last run ${m.validation.generated.slice(0, 10)}: ${m.validation.links_checked} links, ${m.validation.effects_checked} driver effects checked).`
+          ? ` (last run ${istTodayDate(new Date(m.validation.generated))}: ${m.validation.links_checked} links, ${m.validation.effects_checked} driver effects checked).`
           : ' (not run yet — python -m scripts.linkmap_validate). '}{' '}
         “Link” strength is relative, not a forecast of a percent move.
       </p>
