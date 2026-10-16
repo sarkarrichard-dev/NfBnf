@@ -73,6 +73,9 @@ const StrategyPerformancePage = lazy(() =>
 const TradeHistoryPage = lazy(() =>
   import('./components/pages/TradeHistoryPage').then((m) => ({ default: m.TradeHistoryPage })),
 )
+const LinkMapPage = lazy(() =>
+  import('./components/pages/LinkMapPage').then((m) => ({ default: m.LinkMapPage })),
+)
 const StrategiesPage = lazy(() =>
   import('./components/strategies/StrategiesPage').then((m) => ({ default: m.StrategiesPage })),
 )
@@ -192,6 +195,7 @@ function App() {
         { id: 'performance', label: 'Strategy P&L', icon: <IconLayers /> },
         { id: 'trades', label: 'Trade history', icon: <IconList /> },
         { id: 'reports', label: 'Reports & PnL', icon: <IconChart /> },
+        { id: 'linkmap', label: 'Link map', icon: <IconLayers /> },
       ],
     },
     {
@@ -416,6 +420,19 @@ function App() {
           />
           <Suspense fallback={<PanelFallback />}>
             <ReportsPage analytics={dashboard.analytics} trades={dashboard.trades} />
+          </Suspense>
+        </>
+      ) : null}
+
+      {tab === 'linkmap' ? (
+        <>
+          <PageHeader
+            eyebrow="Insights · Stock relationships"
+            title="Link map"
+            status="Who supplies whom, who shares a driver — if one moves, who else likely does."
+          />
+          <Suspense fallback={<PanelFallback />}>
+            <LinkMapPage />
           </Suspense>
         </>
       ) : null}

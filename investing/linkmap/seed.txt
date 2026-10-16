@@ -1,0 +1,510 @@
+# Link map seed graph — hand-written from general market knowledge, NOT sourced from filings.
+# Every row is "unverified" until (a) a filing/concall backs it and (b) the price check
+# (scripts/linkmap_validate.py) shows the stocks really move together. Edit freely.
+# Some tickers/names change (demergers, renames) — fix any symbol that doesn't match NSE.
+#
+# N  SYMBOL | Name | Sector
+# L  SRC > DST | sign | strength 1-3 | kind | note      when SRC does well, DST is affected
+# SL Sector A > Sector B | sign | strength 1-3 | note   when sector A rallies, sector B is affected
+# D  id | what happened | price-proxy ticker (or -) | note
+# E  driver_id > SYMBOL | sign | strength 1-3 | note    effect on SYMBOL when that driver happens
+# Strength: 3 = direct/large share of revenue or cost, 2 = meaningful, 1 = weak/indirect.
+
+# ---------------------------------------------------------------- nodes
+N MARUTI | Maruti Suzuki | Autos
+N M&M | Mahindra & Mahindra | Autos
+N TMPV | Tata Motors Passenger Vehicles (incl. JLR) | Autos
+N TMCV | Tata Motors Commercial Vehicles | Autos
+N BAJAJ-AUTO | Bajaj Auto | Autos
+N EICHERMOT | Eicher Motors (Royal Enfield) | Autos
+N HEROMOTOCO | Hero MotoCorp | Autos
+N TVSMOTOR | TVS Motor | Autos
+N ASHOKLEY | Ashok Leyland | Autos
+
+N MOTHERSON | Samvardhana Motherson | Auto Ancillaries & Tyres
+N BOSCHLTD | Bosch | Auto Ancillaries & Tyres
+N UNOMINDA | Uno Minda | Auto Ancillaries & Tyres
+N SONACOMS | Sona BLW Precision | Auto Ancillaries & Tyres
+N BHARATFORG | Bharat Forge | Auto Ancillaries & Tyres
+N EXIDEIND | Exide Industries | Auto Ancillaries & Tyres
+N ENDURANCE | Endurance Technologies | Auto Ancillaries & Tyres
+N MRF | MRF | Auto Ancillaries & Tyres
+N APOLLOTYRE | Apollo Tyres | Auto Ancillaries & Tyres
+N CEATLTD | CEAT | Auto Ancillaries & Tyres
+N BALKRISIND | Balkrishna Industries | Auto Ancillaries & Tyres
+
+N ONGC | ONGC | Oil & Gas - Upstream
+N OIL | Oil India | Oil & Gas - Upstream
+N RELIANCE | Reliance Industries | Oil & Gas - Upstream
+N BPCL | BPCL | Oil & Gas - OMC & Gas
+N IOC | Indian Oil | Oil & Gas - OMC & Gas
+N HINDPETRO | HPCL | Oil & Gas - OMC & Gas
+N GAIL | GAIL | Oil & Gas - OMC & Gas
+N PETRONET | Petronet LNG | Oil & Gas - OMC & Gas
+N IGL | Indraprastha Gas | Oil & Gas - OMC & Gas
+N MGL | Mahanagar Gas | Oil & Gas - OMC & Gas
+
+N ASIANPAINT | Asian Paints | Paints & Chemicals
+N BERGEPAINT | Berger Paints | Paints & Chemicals
+N KANSAINER | Kansai Nerolac | Paints & Chemicals
+N PIDILITIND | Pidilite | Paints & Chemicals
+N SRF | SRF | Paints & Chemicals
+N DEEPAKNTR | Deepak Nitrite | Paints & Chemicals
+N TATACHEM | Tata Chemicals | Paints & Chemicals
+N NAVINFLUOR | Navin Fluorine | Paints & Chemicals
+
+N UPL | UPL | Agro & Fertilisers
+N PIIND | PI Industries | Agro & Fertilisers
+N CHAMBLFERT | Chambal Fertilisers | Agro & Fertilisers
+N COROMANDEL | Coromandel International | Agro & Fertilisers
+
+N TATASTEEL | Tata Steel | Metals & Mining
+N JSWSTEEL | JSW Steel | Metals & Mining
+N SAIL | SAIL | Metals & Mining
+N JINDALSTEL | Jindal Steel & Power | Metals & Mining
+N HINDALCO | Hindalco | Metals & Mining
+N VEDL | Vedanta | Metals & Mining
+N NMDC | NMDC | Metals & Mining
+N COALINDIA | Coal India | Metals & Mining
+N HINDZINC | Hindustan Zinc | Metals & Mining
+N NATIONALUM | NALCO | Metals & Mining
+
+N HDFCBANK | HDFC Bank | Banks
+N ICICIBANK | ICICI Bank | Banks
+N SBIN | State Bank of India | Banks
+N KOTAKBANK | Kotak Mahindra Bank | Banks
+N AXISBANK | Axis Bank | Banks
+N INDUSINDBK | IndusInd Bank | Banks
+N BANKBARODA | Bank of Baroda | Banks
+N PNB | Punjab National Bank | Banks
+N FEDERALBNK | Federal Bank | Banks
+N IDFCFIRSTB | IDFC First Bank | Banks
+N AUBANK | AU Small Finance Bank | Banks
+
+N BAJFINANCE | Bajaj Finance | NBFC & Finance
+N BAJAJFINSV | Bajaj Finserv | NBFC & Finance
+N CHOLAFIN | Cholamandalam Investment | NBFC & Finance
+N SHRIRAMFIN | Shriram Finance | NBFC & Finance
+N MUTHOOTFIN | Muthoot Finance | NBFC & Finance
+N MANAPPURAM | Manappuram Finance | NBFC & Finance
+N LICHSGFIN | LIC Housing Finance | NBFC & Finance
+N M&MFIN | Mahindra & Mahindra Financial | NBFC & Finance
+N PFC | Power Finance Corp | NBFC & Finance
+N RECLTD | REC Ltd | NBFC & Finance
+
+N HDFCAMC | HDFC AMC | Capital Markets & Insurance
+N HDFCLIFE | HDFC Life | Capital Markets & Insurance
+N SBILIFE | SBI Life | Capital Markets & Insurance
+N ICICIPRULI | ICICI Prudential Life | Capital Markets & Insurance
+N ICICIGI | ICICI Lombard | Capital Markets & Insurance
+N SBICARD | SBI Cards | Capital Markets & Insurance
+N BSE | BSE Ltd | Capital Markets & Insurance
+N CDSL | CDSL | Capital Markets & Insurance
+N ANGELONE | Angel One | Capital Markets & Insurance
+N MCX | MCX | Capital Markets & Insurance
+
+N TCS | TCS | IT
+N INFY | Infosys | IT
+N WIPRO | Wipro | IT
+N HCLTECH | HCL Technologies | IT
+N TECHM | Tech Mahindra | IT
+N LTIM | LTIMindtree | IT
+N PERSISTENT | Persistent Systems | IT
+N COFORGE | Coforge | IT
+N MPHASIS | Mphasis | IT
+
+N SUNPHARMA | Sun Pharma | Pharma & Healthcare
+N DRREDDY | Dr Reddy's | Pharma & Healthcare
+N CIPLA | Cipla | Pharma & Healthcare
+N LUPIN | Lupin | Pharma & Healthcare
+N DIVISLAB | Divi's Labs | Pharma & Healthcare
+N AUROPHARMA | Aurobindo Pharma | Pharma & Healthcare
+N ZYDUSLIFE | Zydus Lifesciences | Pharma & Healthcare
+N TORNTPHARM | Torrent Pharma | Pharma & Healthcare
+N APOLLOHOSP | Apollo Hospitals | Pharma & Healthcare
+N MAXHEALTH | Max Healthcare | Pharma & Healthcare
+
+N NTPC | NTPC | Power & Utilities
+N POWERGRID | Power Grid | Power & Utilities
+N TATAPOWER | Tata Power | Power & Utilities
+N ADANIPOWER | Adani Power | Power & Utilities
+N ADANIGREEN | Adani Green | Power & Utilities
+N NHPC | NHPC | Power & Utilities
+N JSWENERGY | JSW Energy | Power & Utilities
+N TORNTPOWER | Torrent Power | Power & Utilities
+
+N LT | Larsen & Toubro | Capital Goods
+N SIEMENS | Siemens | Capital Goods
+N ABB | ABB India | Capital Goods
+N BHEL | BHEL | Capital Goods
+N CGPOWER | CG Power | Capital Goods
+N POLYCAB | Polycab | Capital Goods
+N KEI | KEI Industries | Capital Goods
+N HAVELLS | Havells | Capital Goods
+N CUMMINSIND | Cummins India | Capital Goods
+N THERMAX | Thermax | Capital Goods
+N DIXON | Dixon Technologies | Capital Goods
+
+N HAL | Hindustan Aeronautics | Defence
+N BEL | Bharat Electronics | Defence
+N BDL | Bharat Dynamics | Defence
+N MAZDOCK | Mazagon Dock | Defence
+N COCHINSHIP | Cochin Shipyard | Defence
+N SOLARINDS | Solar Industries | Defence
+
+N HINDUNILVR | Hindustan Unilever | FMCG
+N ITC | ITC | FMCG
+N NESTLEIND | Nestle India | FMCG
+N BRITANNIA | Britannia | FMCG
+N DABUR | Dabur | FMCG
+N MARICO | Marico | FMCG
+N GODREJCP | Godrej Consumer | FMCG
+N COLPAL | Colgate-Palmolive India | FMCG
+N TATACONSUM | Tata Consumer | FMCG
+N VBL | Varun Beverages | FMCG
+
+N ULTRACEMCO | UltraTech Cement | Cement & Building Materials
+N AMBUJACEM | Ambuja Cements | Cement & Building Materials
+N SHREECEM | Shree Cement | Cement & Building Materials
+N ACC | ACC | Cement & Building Materials
+N DALBHARAT | Dalmia Bharat | Cement & Building Materials
+N GRASIM | Grasim | Cement & Building Materials
+
+N DLF | DLF | Real Estate
+N GODREJPROP | Godrej Properties | Real Estate
+N LODHA | Macrotech (Lodha) | Real Estate
+N OBEROIRLTY | Oberoi Realty | Real Estate
+N PRESTIGE | Prestige Estates | Real Estate
+
+N BHARTIARTL | Bharti Airtel | Telecom
+N IDEA | Vodafone Idea | Telecom
+N INDUSTOWER | Indus Towers | Telecom
+
+N INDIGO | InterGlobe Aviation (IndiGo) | Consumer & Travel
+N TITAN | Titan | Consumer & Travel
+N TRENT | Trent | Consumer & Travel
+N DMART | Avenue Supermarts | Consumer & Travel
+N JUBLFOOD | Jubilant FoodWorks | Consumer & Travel
+N IRCTC | IRCTC | Consumer & Travel
+N ETERNAL | Eternal (Zomato) | Consumer & Travel
+
+N ADANIENT | Adani Enterprises | Infra & Logistics
+N ADANIPORTS | Adani Ports | Infra & Logistics
+N IRFC | IRFC | Infra & Logistics
+N RVNL | RVNL | Infra & Logistics
+N CONCOR | Container Corp | Infra & Logistics
+N JIOFIN | Jio Financial | NBFC & Finance
+
+# ---------------------------------------------------------------- company links
+# --- Autos -> their suppliers (a good month for the carmaker = more orders for the supplier)
+L MARUTI > MOTHERSON | + | 3 | supplier | Wiring harness, mirrors, bumpers; Suzuki/Maruti is a top customer group
+L MARUTI > BOSCHLTD | + | 2 | supplier | Fuel/ignition and electronics content per car
+L MARUTI > UNOMINDA | + | 2 | supplier | Switches, lighting, sensors
+L MARUTI > ENDURANCE | + | 2 | supplier | Suspension, braking, castings
+L MARUTI > EXIDEIND | + | 2 | supplier | Batteries (OEM)
+L MARUTI > BHARATFORG | + | 1 | supplier | Forgings, small share of car volume
+L MARUTI > MRF | + | 1 | supplier | OEM tyres (replacement tyres are a larger part of their sales)
+L MARUTI > CEATLTD | + | 1 | supplier | OEM tyres
+L MARUTI > APOLLOTYRE | + | 1 | supplier | OEM tyres
+L M&M > SONACOMS | + | 1 | supplier | Gears/drivelines, M&M is one of several customers
+L M&M > BHARATFORG | + | 1 | supplier | Axles, crankshafts for SUVs and tractors
+L M&M > MOTHERSON | + | 1 | supplier | Harnesses, mirrors
+L M&M > UNOMINDA | + | 1 | supplier | Switches, lighting
+L M&M > BOSCHLTD | + | 1 | supplier | Powertrain parts
+L M&M > M&MFIN | + | 2 | group-financier | Group NBFC finances tractors and SUVs; vehicle sales drive disbursals
+L TMPV > MOTHERSON | + | 2 | supplier | Motherson supplies JLR and Tata Motors
+L TMPV > UNOMINDA | + | 1 | supplier | Lighting, switches
+L TMPV > TATAPOWER | + | 1 | group | EV charging and EV cell ties within the Tata group
+L TMPV > TMCV | + | 1 | group | Same group, same demerger family; sentiment moves together
+L TMCV > ASHOKLEY | + | 2 | peer | Truck-cycle peers: CV upcycle lifts both
+L ASHOKLEY > TMCV | + | 2 | peer | Truck-cycle peers
+L ASHOKLEY > BHARATFORG | + | 1 | supplier | Axles, crankshafts for CVs
+L ASHOKLEY > BOSCHLTD | + | 1 | supplier | Powertrain parts
+L BAJAJ-AUTO > ENDURANCE | + | 3 | supplier | Bajaj is Endurance's largest customer group
+L BAJAJ-AUTO > BAJAJFINSV | + | 1 | group | Same group; two-wheeler credit and sentiment
+L HEROMOTOCO > UNOMINDA | + | 1 | supplier | Switches, lighting for 2W
+L TVSMOTOR > ENDURANCE | + | 1 | supplier | Two-wheeler castings and suspension
+L EICHERMOT > ENDURANCE | + | 1 | supplier | Some Royal Enfield content
+# --- Tyres follow vehicle volumes only weakly; rubber/crude drive them more (see drivers)
+# --- Finance and housing
+L BAJFINANCE > BAJAJFINSV | + | 3 | group | Bajaj Finserv's profit is mostly Bajaj Finance (holds ~52%)
+L BAJAJFINSV > BAJFINANCE | + | 3 | group | Parent and subsidiary move together
+L PFC > RECLTD | + | 2 | peer | Same business, same regulator and same investors
+L RECLTD > PFC | + | 2 | peer | Same business
+L HDFCBANK > HDFCAMC | + | 2 | group | HDFC Bank holds a majority stake in HDFC AMC
+L HDFCBANK > HDFCLIFE | + | 2 | group | Bank-distributed insurer
+L ICICIBANK > ICICIPRULI | + | 2 | group | Bank-distributed insurer
+L ICICIBANK > ICICIGI | + | 1 | group | Group insurer
+L SBIN > SBILIFE | + | 2 | group | Bank-distributed insurer
+L SBIN > SBICARD | + | 2 | group | Card subsidiary
+L SBIN > BANKBARODA | + | 2 | peer | PSU bank sympathy
+L SBIN > PNB | + | 2 | peer | PSU bank sympathy
+L RELIANCE > JIOFIN | + | 1 | group | Reliance owns a stake; sentiment link
+# --- Telecom towers
+L BHARTIARTL > INDUSTOWER | + | 3 | customer | Airtel is Indus's largest tenant and shareholder
+L IDEA > INDUSTOWER | + | 3 | customer | Vodafone Idea's payment health drives Indus's receivables and outlook
+# --- Power chain
+L NTPC > COALINDIA | + | 3 | customer | Power plants are Coal India's biggest buyers
+L ADANIPOWER > COALINDIA | + | 1 | customer | Coal buyer
+L TATAPOWER > COALINDIA | + | 1 | customer | Coal buyer
+L NTPC > BHEL | + | 2 | customer | Thermal power equipment orders
+L POWERGRID > CGPOWER | + | 2 | customer | Transformers and substation equipment
+L POWERGRID > SIEMENS | + | 1 | customer | Grid equipment
+L POWERGRID > ABB | + | 1 | customer | Grid and automation equipment
+L POWERGRID > KEI | + | 1 | customer | Power cables
+L POWERGRID > POLYCAB | + | 1 | customer | Power cables
+# --- Metals / mining
+L TATASTEEL > NMDC | + | 1 | customer | Iron ore buyer
+L JSWSTEEL > NMDC | + | 2 | customer | Iron ore buyer
+L SAIL > NMDC | + | 2 | customer | Iron ore buyer
+L JINDALSTEL > NMDC | + | 1 | customer | Iron ore buyer
+L VEDL > HINDZINC | + | 3 | group | Vedanta owns ~64% of Hindustan Zinc
+L HINDZINC > VEDL | + | 2 | group | HZL dividends are a big cash source for Vedanta
+# --- Group sentiment (Adani)
+L ADANIENT > ADANIPORTS | + | 2 | group | Adani group sentiment
+L ADANIENT > ADANIPOWER | + | 2 | group | Adani group sentiment
+L ADANIENT > ADANIGREEN | + | 2 | group | Adani group sentiment
+L ADANIENT > AMBUJACEM | + | 2 | group | Adani owns Ambuja
+L ADANIENT > ACC | + | 2 | group | Adani owns ACC
+# --- Defence
+L HAL > BEL | + | 1 | supplier | Avionics and radar content on HAL platforms
+L HAL > BHARATFORG | + | 1 | supplier | Aerospace forgings
+L MAZDOCK > COCHINSHIP | + | 2 | peer | Naval shipbuilding order-book peers
+L COCHINSHIP > MAZDOCK | + | 2 | peer | Naval shipbuilding order-book peers
+L BEL > BDL | + | 1 | peer | Defence-order sentiment peers
+# --- Misc
+L DLF > ULTRACEMCO | + | 1 | demand | Construction activity needs cement
+L INDIGO > IRCTC | + | 1 | demand | Travel-demand sentiment
+
+# ---------------------------------------------------------------- sector links
+SL Autos > Auto Ancillaries & Tyres | + | 3 | Carmakers' volumes are the ancillaries' volumes
+SL Banks > NBFC & Finance | + | 2 | Credit-cycle and liquidity sentiment carries over
+SL Banks > Real Estate | + | 1 | Home-loan availability and rates
+SL Banks > Autos | + | 1 | Vehicle-loan availability
+SL NBFC & Finance > Autos | + | 1 | Retail vehicle finance
+SL NBFC & Finance > Real Estate | + | 1 | Housing finance
+SL Real Estate > Cement & Building Materials | + | 2 | Construction demand
+SL Real Estate > Paints & Chemicals | + | 1 | Housing paint/adhesive demand
+SL Real Estate > Capital Goods | + | 1 | Cables, wires, appliances for new homes
+SL Real Estate > Banks | + | 1 | Mortgage growth
+SL Capital Goods > Cement & Building Materials | + | 1 | Infra capex
+SL Capital Goods > Metals & Mining | + | 1 | Steel demand from capex
+SL Power & Utilities > Capital Goods | + | 2 | Power capex means equipment orders
+SL Power & Utilities > Metals & Mining | + | 2 | Coal demand (Coal India)
+SL Oil & Gas - Upstream > Paints & Chemicals | - | 2 | Crude is a raw-material cost for paints
+SL Oil & Gas - Upstream > Oil & Gas - OMC & Gas | - | 2 | Higher crude squeezes marketing margins
+SL Oil & Gas - Upstream > Consumer & Travel | - | 2 | Aviation fuel is IndiGo's largest cost
+SL Oil & Gas - Upstream > Auto Ancillaries & Tyres | - | 1 | Synthetic rubber and carbon black costs (tyres)
+SL IT > Pharma & Healthcare | + | 1 | Weak-rupee beneficiaries; both are USD earners
+SL Defence > Capital Goods | + | 1 | Government order-flow sentiment
+SL Metals & Mining > Autos | - | 1 | Steel is an input cost for carmakers (when metals rally on price)
+SL Metals & Mining > Capital Goods | - | 1 | Steel/aluminium cost for equipment makers
+
+# ---------------------------------------------------------------- drivers
+D crude_up | Crude oil rises | BZ=F | Brent in USD
+D crude_down | Crude oil falls | - | Mirror of crude_up (computed from it)
+D rupee_weaker | Rupee weakens vs USD | INR=X | USDINR rises
+D rupee_stronger | Rupee strengthens vs USD | - | Mirror of rupee_weaker
+D steel_up | Steel prices rise | - | No clean free proxy; judged on steel stocks
+D aluminium_up | Aluminium prices rise | ALI=F | LME-linked
+D copper_up | Copper prices rise | HG=F | COMEX
+D gold_up | Gold rises | GC=F | USD gold
+D rates_down | RBI cuts rates / yields fall | - | Interest-rate sensitive names rally
+D monsoon_good | Good monsoon / rural demand | - | Rural and agri demand
+D govt_capex_up | Government capex push | - | Roads, rail, defence, power budgets
+D power_demand_up | Power demand surges | - | Heatwave, industrial demand
+D us_it_demand_up | US tech/IT spending improves | ^IXIC | Nasdaq as a loose proxy
+D geopolitical_tension | Geopolitical tension rises | - | Border/war risk, defence orders
+D housing_demand_up | Housing demand strengthens | - | Launches and sales rising
+D equity_bull_run | Equity-market volumes surge | ^NSEI | Cash/F&O volumes rising
+
+# Crude up: upstream gains, users of crude lose
+E crude_up > ONGC | + | 3 | Realisations rise with crude
+E crude_up > OIL | + | 3 | Realisations rise with crude
+E crude_up > RELIANCE | + | 1 | Mixed: E&P and refining margins, retail/Jio offset
+E crude_up > BPCL | - | 3 | Under-recoveries/margin squeeze if retail prices are held
+E crude_up > HINDPETRO | - | 3 | Under-recoveries/margin squeeze
+E crude_up > IOC | - | 2 | Under-recoveries/margin squeeze, partly offset by refining
+E crude_up > ASIANPAINT | - | 2 | Crude-derived raw materials
+E crude_up > BERGEPAINT | - | 2 | Crude-derived raw materials
+E crude_up > KANSAINER | - | 2 | Crude-derived raw materials
+E crude_up > PIDILITIND | - | 1 | Vinyl acetate monomer and other crude-linked inputs
+E crude_up > INDIGO | - | 3 | Aviation turbine fuel is the largest cost
+E crude_up > MRF | - | 2 | Synthetic rubber, carbon black
+E crude_up > APOLLOTYRE | - | 2 | Synthetic rubber, carbon black
+E crude_up > CEATLTD | - | 2 | Synthetic rubber, carbon black
+E crude_up > BALKRISIND | - | 1 | Synthetic rubber, carbon black
+E crude_up > ULTRACEMCO | - | 1 | Petcoke/fuel costs
+E crude_up > AMBUJACEM | - | 1 | Petcoke/fuel costs
+E crude_up > SHREECEM | - | 1 | Petcoke/fuel costs
+
+E rupee_weaker > TCS | + | 3 | Dollar revenue, rupee costs
+E rupee_weaker > INFY | + | 3 | Dollar revenue, rupee costs
+E rupee_weaker > WIPRO | + | 3 | Dollar revenue, rupee costs
+E rupee_weaker > HCLTECH | + | 3 | Dollar revenue, rupee costs
+E rupee_weaker > TECHM | + | 3 | Dollar revenue, rupee costs
+E rupee_weaker > LTIM | + | 3 | Dollar revenue, rupee costs
+E rupee_weaker > PERSISTENT | + | 3 | Dollar revenue, rupee costs
+E rupee_weaker > COFORGE | + | 3 | Dollar revenue, rupee costs
+E rupee_weaker > MPHASIS | + | 3 | Dollar revenue, rupee costs
+E rupee_weaker > SUNPHARMA | + | 2 | US exports
+E rupee_weaker > DRREDDY | + | 2 | US exports
+E rupee_weaker > CIPLA | + | 2 | US exports
+E rupee_weaker > LUPIN | + | 2 | US exports
+E rupee_weaker > AUROPHARMA | + | 2 | US exports
+E rupee_weaker > DIVISLAB | + | 2 | Export-led
+E rupee_weaker > ZYDUSLIFE | + | 2 | US exports
+E rupee_weaker > HINDALCO | + | 1 | Novelis/exports earn in dollars
+E rupee_weaker > VEDL | + | 1 | Dollar-priced commodities
+E rupee_weaker > ONGC | + | 1 | Dollar-priced crude
+E rupee_weaker > INDIGO | - | 3 | Dollar-linked leases, fuel and maintenance
+E rupee_weaker > BPCL | - | 2 | Crude is bought in dollars
+E rupee_weaker > HINDPETRO | - | 2 | Crude is bought in dollars
+E rupee_weaker > IOC | - | 2 | Crude is bought in dollars
+E rupee_weaker > ASIANPAINT | - | 1 | Imported inputs
+
+E aluminium_up > HINDALCO | + | 3 | Aluminium is its main product
+E aluminium_up > NATIONALUM | + | 3 | Aluminium producer
+E aluminium_up > VEDL | + | 2 | Aluminium is a big segment
+
+E copper_up > HINDALCO | + | 2 | Copper smelting segment
+E copper_up > VEDL | + | 1 | Copper-linked assets
+E copper_up > POLYCAB | - | 2 | Copper is the key input for wires and cables
+E copper_up > KEI | - | 2 | Copper is the key input for cables
+E copper_up > HAVELLS | - | 1 | Copper in wires and motors
+
+E steel_up > TATASTEEL | + | 3 | Steel producer
+E steel_up > JSWSTEEL | + | 3 | Steel producer
+E steel_up > SAIL | + | 3 | Steel producer
+E steel_up > JINDALSTEL | + | 3 | Steel producer
+E steel_up > NMDC | + | 2 | Iron ore benefits from steel demand/prices
+E steel_up > MARUTI | - | 1 | Steel input cost
+E steel_up > M&M | - | 1 | Steel input cost
+E steel_up > TMPV | - | 1 | Steel input cost
+E steel_up > BAJAJ-AUTO | - | 1 | Steel input cost
+E steel_up > HEROMOTOCO | - | 1 | Steel input cost
+E steel_up > ASHOKLEY | - | 1 | Steel input cost
+E steel_up > LT | - | 1 | Steel input cost on projects
+
+E gold_up > MUTHOOTFIN | + | 3 | Gold-loan book and collateral value
+E gold_up > MANAPPURAM | + | 3 | Gold-loan book and collateral value
+E gold_up > TITAN | - | 1 | Jewellery demand dips at high prices, margins squeezed
+E gold_up > HINDZINC | + | 1 | Silver/zinc complex tends to rally with precious metals
+E gold_up > MCX | + | 1 | Higher commodity volumes
+
+E rates_down > BAJFINANCE | + | 2 | Cheaper funding, better spreads
+E rates_down > CHOLAFIN | + | 2 | Cheaper funding
+E rates_down > SHRIRAMFIN | + | 2 | Cheaper funding
+E rates_down > LICHSGFIN | + | 2 | Cheaper funding, higher mortgage demand
+E rates_down > M&MFIN | + | 2 | Cheaper funding
+E rates_down > PFC | + | 1 | Funding costs
+E rates_down > RECLTD | + | 1 | Funding costs
+E rates_down > DLF | + | 3 | Mortgage affordability
+E rates_down > GODREJPROP | + | 3 | Mortgage affordability
+E rates_down > LODHA | + | 3 | Mortgage affordability
+E rates_down > OBEROIRLTY | + | 3 | Mortgage affordability
+E rates_down > PRESTIGE | + | 3 | Mortgage affordability
+E rates_down > MARUTI | + | 1 | Vehicle-loan affordability
+E rates_down > ULTRACEMCO | + | 1 | Housing/infra demand
+
+E monsoon_good > HEROMOTOCO | + | 2 | Rural two-wheeler demand
+E monsoon_good > M&M | + | 2 | Tractors and rural SUVs
+E monsoon_good > TVSMOTOR | + | 1 | Rural two-wheeler demand
+E monsoon_good > BAJAJ-AUTO | + | 1 | Rural two-wheeler demand
+E monsoon_good > UPL | + | 2 | Agrochemical demand
+E monsoon_good > PIIND | + | 2 | Agrochemical demand
+E monsoon_good > CHAMBLFERT | + | 3 | Fertiliser sales
+E monsoon_good > COROMANDEL | + | 3 | Fertiliser sales
+E monsoon_good > HINDUNILVR | + | 1 | Rural FMCG demand
+E monsoon_good > DABUR | + | 1 | Rural FMCG demand
+E monsoon_good > MARICO | + | 1 | Rural FMCG demand
+E monsoon_good > BRITANNIA | + | 1 | Rural FMCG demand
+
+E govt_capex_up > LT | + | 3 | Largest EPC order book
+E govt_capex_up > BHEL | + | 3 | Power/rail equipment orders
+E govt_capex_up > RVNL | + | 3 | Rail projects
+E govt_capex_up > IRFC | + | 2 | Finances rolling stock
+E govt_capex_up > SIEMENS | + | 2 | Rail, grid and industrial automation
+E govt_capex_up > ABB | + | 2 | Grid and industrial automation
+E govt_capex_up > CGPOWER | + | 2 | Grid and rail equipment
+E govt_capex_up > HAL | + | 2 | Defence procurement
+E govt_capex_up > BEL | + | 2 | Defence procurement
+E govt_capex_up > KEI | + | 3 | Cables for infra/power
+E govt_capex_up > POLYCAB | + | 2 | Cables for infra/power
+E govt_capex_up > CUMMINSIND | + | 1 | Infra and data-centre power gen
+E govt_capex_up > THERMAX | + | 2 | Industrial and power equipment
+E govt_capex_up > ULTRACEMCO | + | 2 | Cement demand
+E govt_capex_up > AMBUJACEM | + | 1 | Cement demand
+E govt_capex_up > POWERGRID | + | 2 | Transmission capex
+E govt_capex_up > ADANIPORTS | + | 1 | Port/logistics volumes
+E govt_capex_up > TATASTEEL | + | 1 | Steel demand
+E govt_capex_up > JSWSTEEL | + | 1 | Steel demand
+E govt_capex_up > SAIL | + | 1 | Steel demand
+E govt_capex_up > JINDALSTEL | + | 1 | Steel demand
+
+E power_demand_up > COALINDIA | + | 3 | Coal burn rises
+E power_demand_up > NTPC | + | 2 | Higher plant load
+E power_demand_up > TATAPOWER | + | 2 | Generation and distribution
+E power_demand_up > ADANIPOWER | + | 3 | Merchant tariffs rise
+E power_demand_up > JSWENERGY | + | 2 | Merchant tariffs rise
+E power_demand_up > TORNTPOWER | + | 2 | Distribution/generation
+E power_demand_up > NHPC | + | 1 | Hydro volumes
+E power_demand_up > POWERGRID | + | 1 | Transmission volume
+E power_demand_up > BHEL | + | 2 | New capacity orders
+E power_demand_up > SIEMENS | + | 1 | Grid equipment
+E power_demand_up > ABB | + | 1 | Grid equipment
+E power_demand_up > POLYCAB | + | 1 | Cables
+E power_demand_up > KEI | + | 1 | Cables
+
+E us_it_demand_up > INFY | + | 3 | Large US/BFSI exposure
+E us_it_demand_up > TCS | + | 2 | Large US/BFSI exposure
+E us_it_demand_up > WIPRO | + | 2 | US exposure
+E us_it_demand_up > HCLTECH | + | 2 | US exposure
+E us_it_demand_up > TECHM | + | 2 | Telecom/enterprise exposure
+E us_it_demand_up > LTIM | + | 3 | US/BFSI exposure
+E us_it_demand_up > PERSISTENT | + | 3 | US product-engineering exposure
+E us_it_demand_up > COFORGE | + | 3 | US travel/BFSI exposure
+E us_it_demand_up > MPHASIS | + | 3 | US BFSI exposure
+E us_it_demand_up > DIXON | + | 1 | Electronics manufacturing demand
+
+E geopolitical_tension > HAL | + | 3 | Defence orders and sentiment
+E geopolitical_tension > BEL | + | 3 | Defence orders and sentiment
+E geopolitical_tension > BDL | + | 3 | Defence orders and sentiment
+E geopolitical_tension > MAZDOCK | + | 3 | Defence orders and sentiment
+E geopolitical_tension > COCHINSHIP | + | 3 | Defence orders and sentiment
+E geopolitical_tension > SOLARINDS | + | 2 | Explosives/defence exports
+E geopolitical_tension > BHARATFORG | + | 2 | Defence forgings and shells
+E geopolitical_tension > ONGC | + | 1 | Crude spike risk premium
+E geopolitical_tension > MUTHOOTFIN | + | 1 | Gold safe-haven
+E geopolitical_tension > INDIGO | - | 2 | Airspace and fuel risk
+E geopolitical_tension > BPCL | - | 1 | Crude spike
+E geopolitical_tension > HINDPETRO | - | 1 | Crude spike
+
+E housing_demand_up > DLF | + | 3 | Sales bookings
+E housing_demand_up > GODREJPROP | + | 3 | Sales bookings
+E housing_demand_up > LODHA | + | 3 | Sales bookings
+E housing_demand_up > OBEROIRLTY | + | 3 | Sales bookings
+E housing_demand_up > PRESTIGE | + | 3 | Sales bookings
+E housing_demand_up > ASIANPAINT | + | 2 | Repaint and new-home demand
+E housing_demand_up > BERGEPAINT | + | 2 | Repaint and new-home demand
+E housing_demand_up > KANSAINER | + | 1 | Repaint and new-home demand
+E housing_demand_up > PIDILITIND | + | 2 | Adhesives and construction chemicals
+E housing_demand_up > ULTRACEMCO | + | 2 | Cement demand
+E housing_demand_up > AMBUJACEM | + | 2 | Cement demand
+E housing_demand_up > SHREECEM | + | 2 | Cement demand
+E housing_demand_up > DALBHARAT | + | 2 | Cement demand
+E housing_demand_up > HAVELLS | + | 2 | Wires, fans, appliances for new homes
+E housing_demand_up > POLYCAB | + | 2 | Wires for new homes
+E housing_demand_up > LICHSGFIN | + | 2 | Housing loans
+E housing_demand_up > HDFCBANK | + | 1 | Mortgage book
+E housing_demand_up > SBIN | + | 1 | Mortgage book
+E housing_demand_up > TATASTEEL | + | 1 | Steel demand
+E housing_demand_up > JSWSTEEL | + | 1 | Steel demand
+
+E equity_bull_run > BSE | + | 3 | Exchange transaction income
+E equity_bull_run > CDSL | + | 3 | Demat/transaction fees
+E equity_bull_run > ANGELONE | + | 3 | Broking volumes
+E equity_bull_run > MCX | + | 2 | Exchange income
+E equity_bull_run > HDFCAMC | + | 2 | AUM and flows rise
+E equity_bull_run > ICICIPRULI | + | 1 | Unit-linked and wealth flows
+E equity_bull_run > HDFCLIFE | + | 1 | Unit-linked and wealth flows
