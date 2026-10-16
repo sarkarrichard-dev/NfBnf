@@ -10,9 +10,33 @@ from dotenv import load_dotenv
 from index_ai.risk_policy import HARDCODED_RISK
 
 ROOT = Path(__file__).resolve().parents[1]
-ENV_PATH = ROOT / ".env"
-MEMORY_DIR = ROOT / "memory"
-DB_PATH = MEMORY_DIR / "trade_memory.sqlite"
+MEMORY_DIR = ROOT / "memory"  # the shared market data: ticks, option chain, candles, spread samples
+# TENANT_HOME is a real process environment variable, set by whoever starts a
+# subscriber's instance -- never a line inside .env (the .env lives in that folder).
+# Unset means Richard's own setup, exactly as before.
+_tenant_home = os.environ.get("TENANT_HOME", "").strip()
+TENANT_DIR = Path(_tenant_home).resolve() if _tenant_home else MEMORY_DIR
+# True only in an extra subscriber's instance: the shared market data stays read-only there.
+SHARED_READ_ONLY = bool(_tenant_home)
+if _tenant_home:
+    if (
+        TENANT_DIR == ROOT
+        or TENANT_DIR == MEMORY_DIR.resolve()
+        or MEMORY_DIR.resolve() in TENANT_DIR.parents
+    ):
+        raise RuntimeError(
+            "TENANT_HOME must be the subscriber's own folder, not the app folder "
+            f"or the shared memory folder: {TENANT_DIR}"
+        )
+    if not TENANT_DIR.is_dir():
+        raise RuntimeError(
+            f"TENANT_HOME points at a folder that does not exist: {TENANT_DIR}. "
+            "Create the subscriber's folder first."
+        )
+ENV_PATH = (
+    (TENANT_DIR / ".env") if _tenant_home else ROOT / ".env"
+)  # default stays the repo-root .env
+DB_PATH = TENANT_DIR / "trade_memory.sqlite"
 DASHBOARD_DIR = ROOT / "dashboard" / "dist"
 
 

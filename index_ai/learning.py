@@ -8,7 +8,7 @@ import uuid
 from contextlib import contextmanager
 from typing import Any, Iterator
 
-from index_ai.config import DB_PATH, MEMORY_DIR
+from index_ai.config import DB_PATH
 from index_ai.env import env_bool as _env_bool, env_float as _env_float, env_int as _env_int
 from index_ai.market_clock import (
     format_ist_display,
@@ -30,7 +30,7 @@ _schema_lock = threading.Lock()
 
 def init_db() -> None:
     global _schema_initialized
-    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     # explicit close — `with sqlite3.connect(...)` commits but does NOT close, and
     # a leaked handle blocks a later file move of the DB on Windows.
     db = sqlite3.connect(DB_PATH, timeout=30)
@@ -487,8 +487,9 @@ def build_legs_ui(option: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
-def _leg_capital(ui: dict[str, Any], leg: dict[str, Any], idx: int, cap_idx: int,
-                 tx: str, qty: int, entry: Any) -> dict[str, Any]:
+def _leg_capital(
+    ui: dict[str, Any], leg: dict[str, Any], idx: int, cap_idx: int, tx: str, qty: int, entry: Any
+) -> dict[str, Any]:
     """Money tied up per leg row. Spreads: the bought hedge shows the premium
     paid; the sold leg shows the margin Dhan blocks for the whole spread (its
     own calculator, hedge benefit included, captured at entry) -- or the old
@@ -498,18 +499,29 @@ def _leg_capital(ui: dict[str, Any], leg: dict[str, Any], idx: int, cap_idx: int
     if ui.get("capital_kind") == "margin" and len(ui.get("legs_detail") or []) > 1:
         if tx == "BUY":
             prem = float(entry) * qty if entry not in (None, "") else None
-            return {"capital_deployed": round(prem, 2) if prem else None,
-                    "capital_kind": "premium" if prem else None}
+            return {
+                "capital_deployed": round(prem, 2) if prem else None,
+                "capital_kind": "premium" if prem else None,
+            }
         if idx == cap_idx:
             if md.get("total"):
-                return {"capital_deployed": md["total"], "capital_kind": "margin",
-                        "margin_source": "dhan", "margin_without_hedge": md.get("sell_leg_alone")}
-            return {"capital_deployed": ui.get("capital_deployed"), "capital_kind": "margin",
-                    "margin_source": "estimate"}
+                return {
+                    "capital_deployed": md["total"],
+                    "capital_kind": "margin",
+                    "margin_source": "dhan",
+                    "margin_without_hedge": md.get("sell_leg_alone"),
+                }
+            return {
+                "capital_deployed": ui.get("capital_deployed"),
+                "capital_kind": "margin",
+                "margin_source": "estimate",
+            }
         return {"capital_deployed": None, "capital_kind": None}
     same = idx == cap_idx
-    return {"capital_deployed": ui.get("capital_deployed") if same else None,
-            "capital_kind": ui.get("capital_kind") if same else None}
+    return {
+        "capital_deployed": ui.get("capital_deployed") if same else None,
+        "capital_kind": ui.get("capital_kind") if same else None,
+    }
 
 
 def expand_ui_trade_to_leg_rows(ui: dict[str, Any]) -> list[dict[str, Any]]:
@@ -552,11 +564,18 @@ def expand_ui_trade_to_leg_rows(ui: dict[str, Any]) -> list[dict[str, Any]]:
     leg_count = len(legs)
     # a spread's margin is blocked by the leg you SELL -- show it there, not on
     # whichever leg happens to be listed first (usually the bought hedge)
-    cap_idx = next(
-        (i for i, lg in enumerate(legs)
-         if str(lg.get("transaction_type") or "").upper() == "SELL"),
-        0,
-    ) if ui.get("capital_kind") == "margin" else 0
+    cap_idx = (
+        next(
+            (
+                i
+                for i, lg in enumerate(legs)
+                if str(lg.get("transaction_type") or "").upper() == "SELL"
+            ),
+            0,
+        )
+        if ui.get("capital_kind") == "margin"
+        else 0
+    )
     for idx, leg in enumerate(legs):
         tx = str(leg.get("transaction_type") or "BUY").upper()
         side_word = "Sell" if tx == "SELL" else "Buy"
