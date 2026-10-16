@@ -95,3 +95,38 @@ export function useDriverImpact(id: string) {
     placeholderData: keepPreviousData,
   })
 }
+
+export type PriceSummary =
+  | {
+      last: number
+      as_of: string
+      chg_1d: number | null
+      chg_5d: number | null
+      chg_1m: number | null
+      series: number[]
+      error?: undefined
+    }
+  | { error: string }
+
+export type PricesResponse = {
+  available: boolean
+  reason: string | null
+  prices: Record<string, PriceSummary>
+  pending: string[]
+}
+
+/** Real Dhan daily prices. Re-polls every few seconds while the server is still
+ *  filling in symbols, then settles to a slow refresh (the server caches 10 min). */
+export function usePrices(symbols: string[]) {
+  const key = [...symbols].sort().join(',')
+  return useQuery({
+    queryKey: ['linkmap', 'prices', key],
+    queryFn: () => api<PricesResponse>(`/api/investing/linkmap/prices?symbols=${encodeURIComponent(key)}`),
+    staleTime: 60_000,
+    refetchInterval: (q) => {
+      if (typeof document !== 'undefined' && document.hidden) return false
+      return q.state.data?.pending?.length ? 3_000 : 5 * 60_000
+    },
+    placeholderData: keepPreviousData,
+  })
+}

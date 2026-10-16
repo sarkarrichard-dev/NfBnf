@@ -13,6 +13,7 @@ import {
   IconGear,
   IconChart,
   IconList,
+  IconNetwork,
 } from './components/ui/Icons'
 import { ExecutionPanel } from './components/ExecutionPanel'
 import { JournalPanel } from './components/JournalPanel'
@@ -75,6 +76,9 @@ const TradeHistoryPage = lazy(() =>
 )
 const LinkMapPage = lazy(() =>
   import('./components/pages/LinkMapPage').then((m) => ({ default: m.LinkMapPage })),
+)
+const TerminalPage = lazy(() =>
+  import('./components/pages/TerminalPage').then((m) => ({ default: m.TerminalPage })),
 )
 const StrategiesPage = lazy(() =>
   import('./components/strategies/StrategiesPage').then((m) => ({ default: m.StrategiesPage })),
@@ -195,6 +199,7 @@ function App() {
         { id: 'performance', label: 'Strategy P&L', icon: <IconLayers /> },
         { id: 'trades', label: 'Trade history', icon: <IconList /> },
         { id: 'reports', label: 'Reports & PnL', icon: <IconChart /> },
+        { id: 'terminal', label: 'Terminal', icon: <IconNetwork /> },
         { id: 'linkmap', label: 'Link map', icon: <IconLayers /> },
       ],
     },
@@ -420,6 +425,19 @@ function App() {
           />
           <Suspense fallback={<PanelFallback />}>
             <ReportsPage analytics={dashboard.analytics} trades={dashboard.trades} />
+          </Suspense>
+        </>
+      ) : null}
+
+      {tab === 'terminal' ? (
+        <>
+          <PageHeader
+            eyebrow="Insights · Market terminal"
+            title="Terminal"
+            status="Pick any stock, sector or driver — see what is wired to it and which way it pulls."
+          />
+          <Suspense fallback={<PanelFallback />}>
+            <TerminalPage />
           </Suspense>
         </>
       ) : null}
