@@ -33,8 +33,13 @@ any of these can be reversed before planning is executed.
   multi-tenancy into a codebase full of module-level globals. A single setting
   (working name `TENANT_HOME`, default = today's `memory/` so nothing changes
   for Richard) decides where every per-subscriber file lives. Market data that is
-  the same for everyone (market_log ticks/chain, candle cache, spread samples,
-  holiday calendar) stays shared and read-only per instance. Running each
+  the same for everyone stays shared: the big single-writer logs (market_log
+  ticks/chain, spread samples, candle cache, crypto samples) are READ-ONLY inside a
+  subscriber instance (code-enforced, one writer = Richard's own instance); small
+  idempotent caches (market-context snapshots, contract lists, ATR cache, investing
+  caches) may still be refreshed by any instance until the shared-data service
+  exists in the AWS phase (recorded 2026-10-17 after plan check; per-subscriber
+  data must never be written into a shared file). Running each
   instance in its own container comes later (needs the AWS setup).
 - **D-02 (identity for now):** A simple subscriber/tenant id; Richard is the
   default tenant. Tests use pretend tenants 2 and 3. Real login plugs in later.
