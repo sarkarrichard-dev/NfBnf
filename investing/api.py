@@ -147,3 +147,9 @@ async def linkmap_prices(symbols: str = "", indices: bool = True) -> dict:
         wanted += list(prices.INDEX_KEYS)
     out = await asyncio.to_thread(prices.get_prices, wanted)
     return {"available": True, "reason": None, **out}
+
+
+# the outlook system (news / results / brain) lives in its own package
+from investing.outlook.api import router as _outlook_router
+
+router.include_router(_outlook_router)
