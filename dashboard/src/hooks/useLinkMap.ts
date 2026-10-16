@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 
 export type LinkCheck = {
@@ -128,5 +128,94 @@ export function usePrices(symbols: string[]) {
       return q.state.data?.pending?.length ? 3_000 : 5 * 60_000
     },
     placeholderData: keepPreviousData,
+  })
+}
+
+// ---------------------------------------------------------------- outlook (news / results / brain)
+
+export type OutlookReason = {
+  kind: 'own' | 'partner' | 'sector' | 'driver' | 'result'
+  value: number
+  reason: string
+  via: string
+  title: string | null
+  url: string | null
+  source: string | null
+  published: string | null
+}
+
+export type StockOutlook = {
+  symbol: string
+  name: string
+  sector: string
+  lean: number
+  label: 'lean positive' | 'lean negative' | 'neutral' | 'no signals'
+  confidence: 'none' | 'low' | 'medium' | 'high'
+  by_kind: Record<string, number>
+  reasons: OutlookReason[]
+  result: { period: string; label: string; score: number; payload: { reasons?: string[] } } | null
+}
+
+export type SectorOutlook = {
+  sector: string
+  lean: number
+  label: StockOutlook['label']
+  covered: number
+  members: number
+  stocks: { symbol: string; name: string; lean: number; label: string; confidence: string }[]
+}
+
+export type OutlookHealth = {
+  status: 'never_run' | 'alive' | 'stale'
+  age_sec: number | null
+  brain: 'rules' | 'llm'
+  sources: Record<string, 'ok' | 'failed' | 'never'>
+  sources_ok: number
+  sources_total: number
+  counts: { items: number; signals: number; results: number; beats: number; hints: number }
+  last_beat: {
+    ts: string
+    tagged: number
+    signals: number
+    llm_fallbacks: number
+    sources: Record<string, { ok: boolean; error?: string }>
+  } | null
+}
+
+export function useStockOutlook(symbol: string) {
+  return useQuery({
+    queryKey: ['outlook', 'stock', symbol],
+    queryFn: () => api<StockOutlook>(`/api/investing/outlook/stock?symbol=${encodeURIComponent(symbol)}`),
+    enabled: !!symbol,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useSectorOutlook(name: string) {
+  return useQuery({
+    queryKey: ['outlook', 'sector', name],
+    queryFn: () => api<SectorOutlook>(`/api/investing/outlook/sector?name=${encodeURIComponent(name)}`),
+    enabled: !!name,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useOutlookHealth() {
+  return useQuery({
+    queryKey: ['outlook', 'health'],
+    queryFn: () => api<OutlookHealth>('/api/investing/outlook/health'),
+    staleTime: 30_000,
+    refetchInterval: (q) => (typeof document !== 'undefined' && document.hidden ? false : q.state.data ? 60_000 : 5_000),
+  })
+}
+
+/** Run one heartbeat now, then refresh everything the outlook shows. */
+export function useRunHeartbeat() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<unknown>('/api/investing/outlook/beat', { method: 'POST' }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['outlook'] }),
   })
 }

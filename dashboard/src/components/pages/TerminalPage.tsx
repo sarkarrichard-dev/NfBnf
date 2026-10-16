@@ -6,11 +6,18 @@ import {
   useCompanyImpact,
   useDriverImpact,
   useLinkMapMeta,
+  useOutlookHealth,
   usePrices,
+  useRunHeartbeat,
   useSectorImpact,
+  useSectorOutlook,
+  useStockOutlook,
   type ImpactRow,
   type LinkCheck,
+  type OutlookHealth,
   type PriceSummary,
+  type SectorOutlook,
+  type StockOutlook,
 } from '../../hooks/useLinkMap'
 import { Sparkline } from '../Sparkline'
 
@@ -418,6 +425,183 @@ function Evidence({ row, prices, onOpen }: { row: ImpactRow | null; prices: Pric
   )
 }
 
+
+// ---------------------------------------------------------------- outlook
+
+const LEAN_COLOR: Record<string, string> = {
+  'lean positive': 'var(--up)',
+  'lean negative': 'var(--down)',
+  neutral: '#a1a1aa',
+  'no signals': '#52525b',
+}
+const KIND_LABEL: Record<string, string> = {
+  own: 'own news',
+  result: 'results',
+  partner: 'partners',
+  sector: 'sector',
+  driver: 'macro',
+}
+
+function LeanBadge({ label, lean }: { label: string; lean: number }) {
+  return (
+    <span className="flex items-baseline gap-2 font-mono">
+      <span className="text-[13px] font-bold uppercase" style={{ color: LEAN_COLOR[label] }}>
+        {label === 'lean positive' ? '▲ ' : label === 'lean negative' ? '▼ ' : ''}
+        {label}
+      </span>
+      {label !== 'no signals' ? (
+        <span className="text-[11px] tabular-nums text-slate-500">
+          {lean > 0 ? '+' : lean < 0 ? '−' : ''}
+          {Math.abs(lean).toFixed(2)}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+function HeartbeatStrip({ health }: { health: OutlookHealth | undefined }) {
+  const beat = useRunHeartbeat()
+  const age = health?.age_sec
+  const ageText =
+    age == null ? 'never run' : age < 90 ? 'just now' : age < 5400 ? `${Math.round(age / 60)}m ago` : `${Math.round(age / 3600)}h ago`
+  const dot =
+    !health || health.status === 'never_run' ? '#52525b' : health.status === 'stale' ? 'var(--warn)' : 'var(--up)'
+  return (
+    <span className="flex items-center gap-2 normal-case">
+      <span className="inline-block size-1.5 rounded-full" style={{ background: dot }} />
+      <span title={health ? Object.entries(health.sources).map(([k, v]) => `${k}: ${v}`).join('\n') : ''}>
+        heartbeat {ageText} · {health?.sources_ok ?? 0}/{health?.sources_total ?? 0} feeds · brain {health?.brain ?? '–'}
+      </span>
+      <button
+        type="button"
+        onClick={() => beat.mutate()}
+        disabled={beat.isPending}
+        className="border border-[var(--hair)] px-1.5 py-0.5 uppercase text-slate-300 enabled:hover:border-[var(--acc)] enabled:hover:text-[var(--acc)] disabled:opacity-50"
+      >
+        {beat.isPending ? 'running…' : 'run heartbeat'}
+      </button>
+    </span>
+  )
+}
+
+function OutlookBody({
+  stock,
+  sector,
+  health,
+  onOpen,
+}: {
+  stock: StockOutlook | undefined
+  sector: SectorOutlook | undefined
+  health: OutlookHealth | undefined
+  onOpen: (s: string) => void
+}) {
+  const none = (health?.counts.signals ?? 0) === 0
+  if (none) {
+    return (
+      <div className="p-3 text-[12px] leading-relaxed text-slate-400">
+        <p className="font-semibold text-slate-200">No signals yet — the body is built but hasn't been fed.</p>
+        <p className="mt-1">
+          Press <span className="font-mono text-[var(--acc)]">run heartbeat</span> (needs internet) to pull headlines.
+          With no API key it reads them with keyword rules; set <span className="font-mono">GEMINI_API_KEY</span> or{' '}
+          <span className="font-mono">ANTHROPIC_API_KEY</span> for the LLM brain, and{' '}
+          <span className="font-mono">OUTLOOK_WATCH=MARUTI,TCS,…</span> to also read quarterly results.
+        </p>
+      </div>
+    )
+  }
+  if (sector) {
+    return (
+      <div className="p-2.5">
+        <div className="mb-1.5 flex items-baseline justify-between">
+          <LeanBadge label={sector.label} lean={sector.lean} />
+          <span className="font-mono text-[10px] text-slate-500">
+            {sector.covered}/{sector.members} stocks have signals
+          </span>
+        </div>
+        {sector.stocks.map((r) => (
+          <button
+            key={r.symbol}
+            type="button"
+            onClick={() => onOpen(r.symbol)}
+            className="grid w-full grid-cols-[6rem_1fr_4rem] items-center gap-2 border-b border-[var(--hair-soft)] py-[3px] text-left hover:bg-white/[0.04]"
+          >
+            <span className="font-mono text-[12px] font-semibold text-slate-100">{r.symbol}</span>
+            <span className="truncate text-[11px] text-slate-500">{r.name}</span>
+            <span className="text-right font-mono text-[11px] tabular-nums" style={{ color: LEAN_COLOR[r.label] }}>
+              {r.lean > 0 ? '+' : r.lean < 0 ? '−' : ''}
+              {Math.abs(r.lean).toFixed(2)}
+            </span>
+          </button>
+        ))}
+      </div>
+    )
+  }
+  if (!stock) return <p className="p-3 text-[11px] text-slate-600">Loading…</p>
+  return (
+    <div className="p-2.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <LeanBadge label={stock.label} lean={stock.lean} />
+        <span className="font-mono text-[10px] uppercase text-slate-500">confidence {stock.confidence}</span>
+      </div>
+      {Object.keys(stock.by_kind).length ? (
+        <p className="mt-1 flex flex-wrap gap-x-3 font-mono text-[10.5px] tabular-nums text-slate-500">
+          {Object.entries(stock.by_kind).map(([k, v]) => (
+            <span key={k}>
+              {KIND_LABEL[k] ?? k}{' '}
+              <span style={{ color: v >= 0 ? 'var(--up)' : 'var(--down)' }}>
+                {v > 0 ? '+' : v < 0 ? '−' : ''}
+                {Math.abs(v).toFixed(2)}
+              </span>
+            </span>
+          ))}
+        </p>
+      ) : null}
+      {stock.result ? (
+        <p className="mt-1.5 border border-[var(--hair-soft)] px-2 py-1 text-[11.5px] text-slate-300">
+          <span className="font-mono text-[10px] uppercase text-slate-500">last quarter ({stock.result.period}) </span>
+          <span className="font-semibold" style={{ color: stock.result.score >= 0.25 ? 'var(--up)' : stock.result.score <= -0.25 ? 'var(--down)' : undefined }}>
+            {stock.result.label}
+          </span>
+          {stock.result.payload.reasons?.length ? ` — ${stock.result.payload.reasons.join('; ')}` : ''}
+        </p>
+      ) : null}
+      <ul className="mt-1.5">
+        {stock.reasons.map((r, i) => (
+          <li key={i} className="border-b border-[var(--hair-soft)] py-1.5">
+            <div className="flex items-baseline gap-2">
+              <span
+                className="w-12 shrink-0 font-mono text-[10px] uppercase"
+                style={{ color: r.value >= 0 ? 'var(--up)' : 'var(--down)' }}
+              >
+                {KIND_LABEL[r.kind] ?? r.kind}
+              </span>
+              <span className="min-w-0 text-[12px] text-slate-200">
+                {r.url ? (
+                  <a href={r.url} target="_blank" rel="noreferrer noopener" className="hover:text-[var(--acc)] hover:underline">
+                    {r.title ?? r.reason}
+                  </a>
+                ) : (
+                  (r.title ?? r.reason)
+                )}
+              </span>
+              <span className="ml-auto shrink-0 font-mono text-[10.5px] tabular-nums text-slate-500">
+                {r.value > 0 ? '+' : r.value < 0 ? '−' : ''}
+                {Math.abs(r.value).toFixed(2)}
+              </span>
+            </div>
+            {r.via ? <p className="pl-14 font-mono text-[10px] text-slate-600">via {r.via}</p> : null}
+          </li>
+        ))}
+        {stock.reasons.length === 0 ? (
+          <li className="py-2 text-[11.5px] text-slate-500">
+            Nothing in the last 14 days touches this stock, its partners, its sector or its macro drivers.
+          </li>
+        ) : null}
+      </ul>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------- page
 
 export function TerminalPage() {
@@ -507,6 +691,9 @@ export function TerminalPage() {
     const top = [...rows].sort((a, b) => Math.abs(b.score) - Math.abs(a.score)).slice(0, 36).map((r) => r.symbol)
     return target.kind === 'company' ? [target.id, ...top] : top
   }, [rows, target])
+  const health = useOutlookHealth()
+  const stockOutlook = useStockOutlook(target.kind === 'company' ? target.id : '')
+  const sectorOutlook = useSectorOutlook(target.kind === 'sector' ? target.id : '')
   const priceQ = usePrices(priceSymbols)
   const prices: Prices = priceQ.data?.prices ?? {}
   const centerQuote = target.kind === 'company' ? quote(prices, target.id) : null
@@ -657,6 +844,24 @@ export function TerminalPage() {
           <Movers title="Falls / loses out" rows={downs} prices={prices} selected={selected} onSelect={setSelected} onOpen={openStock} />
         </Panel>
       </div>
+
+      <Panel
+        tag="OUTLOOK"
+        title={target.kind === 'sector' ? 'News & results lean — sector' : 'News & results lean'}
+        right={<HeartbeatStrip health={health.data} />}
+        className="max-h-[26rem]"
+      >
+        {target.kind === 'driver' ? (
+          <p className="p-3 text-[11.5px] text-slate-500">Pick a stock or a sector to see its news-and-results lean.</p>
+        ) : (
+          <OutlookBody
+            stock={target.kind === 'company' ? stockOutlook.data : undefined}
+            sector={target.kind === 'sector' ? sectorOutlook.data : undefined}
+            health={health.data}
+            onOpen={openStock}
+          />
+        )}
+      </Panel>
 
       <div className="grid gap-1.5 lg:grid-cols-3">
         <Panel tag="SECT" title="Sector spill-over" className="h-72">
