@@ -132,3 +132,18 @@ async def linkmap_driver(id: str) -> dict:
         return await asyncio.to_thread(_linkmap_driver, id)
     except KeyError as exc:
         raise HTTPException(404, f"unknown driver {id}") from exc
+
+
+@router.get("/linkmap/prices")
+async def linkmap_prices(symbols: str = "", indices: bool = True) -> dict:
+    """Real daily-price summaries (Dhan) for the Terminal page; soft-fails with a reason."""
+    from investing.linkmap import prices
+
+    reason = await asyncio.to_thread(prices.availability)
+    if reason:
+        return {"available": False, "reason": reason, "prices": {}, "pending": []}
+    wanted = [s for s in symbols.split(",") if s.strip()]
+    if indices:
+        wanted += list(prices.INDEX_KEYS)
+    out = await asyncio.to_thread(prices.get_prices, wanted)
+    return {"available": True, "reason": None, **out}

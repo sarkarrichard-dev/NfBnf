@@ -156,3 +156,78 @@ def test_named_link_beats_blanket_sector_link(g):
     assert rows["MOTHERSON"]["why"].startswith("supplier")
     assert rows["MOTHERSON"]["score"] > rows["BALKRISIND"]["score"]  # BALKRISIND: sector link only
     assert rows["BALKRISIND"]["strength"] != "strong"
+
+
+# ---------------------------------------------------------------- prices
+
+from investing.linkmap import prices
+
+
+def _bars(n, start=100.0, step=1.0):
+    return [(f"2026-09-{(i % 28) + 1:02d}", start + i * step) for i in range(n)]
+
+
+def test_summarize_changes_and_series():
+    s = prices.summarize(_bars(70))
+    assert s["last"] == 169.0
+    assert s["chg_1d"] == round((169 / 168 - 1) * 100, 2)
+    assert s["chg_5d"] == round((169 / 164 - 1) * 100, 2)
+    assert s["chg_1m"] == round((169 / 148 - 1) * 100, 2)
+    assert len(s["series"]) == prices.SERIES_POINTS
+    assert "error" in prices.summarize(_bars(1))
+    assert prices.summarize(_bars(3))["chg_5d"] is None
+
+
+@pytest.fixture()
+def price_cache(monkeypatch, tmp_path):
+    monkeypatch.setattr(prices, "cache_path", lambda: tmp_path / "pc.json")
+    return tmp_path
+
+
+def test_get_prices_caches_and_isolates_errors(price_cache):
+    calls = []
+
+    def fetch(sym):
+        calls.append(sym)
+        if sym == "BAD":
+            raise LookupError("no id")
+        return _bars(30)
+
+    now = [1000.0]
+    out = prices.get_prices(["maruti", "BAD", "MARUTI"], fetch=fetch, clock=lambda: now[0])
+    assert calls == ["MARUTI", "BAD"]  # de-duplicated, upper-cased
+    assert out["prices"]["MARUTI"]["last"] == 129.0 and out["prices"]["BAD"]["error"] == "no id"
+    prices.get_prices(["MARUTI"], fetch=fetch, clock=lambda: now[0] + 5)
+    assert calls == ["MARUTI", "BAD"]  # served from cache
+    now[0] += prices.TTL_SEC + 1
+    prices.get_prices(["MARUTI"], fetch=fetch, clock=lambda: now[0])
+    assert calls == ["MARUTI", "BAD", "MARUTI"]  # expired -> refetched
+
+
+def test_get_prices_budget_leaves_pending(price_cache):
+    t = [0.0]
+
+    def fetch(sym):
+        t[0] += 10  # each fetch "takes" 10s
+        return _bars(30)
+
+    out = prices.get_prices(["A", "B", "C", "D"], fetch=fetch, budget_sec=25, clock=lambda: t[0])
+    assert set(out["prices"]) == {"A", "B", "C"} and out["pending"] == ["D"]
+
+
+def test_bars_from_frame_uses_ist_dates():
+    import pandas as pd
+
+    # 18:30 UTC on the 14th is midnight IST on the 15th
+    frame = pd.DataFrame({"datetime": pd.to_datetime(["2026-10-14 18:30", "2026-10-15 18:30"]), "close": [10.0, 11.0]})
+    assert prices._bars_from_frame(frame) == [("2026-10-15", 10.0), ("2026-10-16", 11.0)]
+
+
+def test_prices_endpoint(client, monkeypatch, price_cache):
+    monkeypatch.setattr(prices, "availability", lambda: None)
+    monkeypatch.setattr(prices, "dhan_fetch", lambda sym: _bars(30))
+    r = client.get("/api/investing/linkmap/prices", params={"symbols": "MARUTI,MRF"}).json()
+    assert r["available"] and set(r["prices"]) == {"MARUTI", "MRF", "NIFTY", "BANKNIFTY", "SENSEX"}
+    monkeypatch.setattr(prices, "availability", lambda: "no creds")
+    off = client.get("/api/investing/linkmap/prices", params={"symbols": "MARUTI"}).json()
+    assert off == {"available": False, "reason": "no creds", "prices": {}, "pending": []}

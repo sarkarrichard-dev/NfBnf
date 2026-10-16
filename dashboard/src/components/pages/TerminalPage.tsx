@@ -6,10 +6,13 @@ import {
   useCompanyImpact,
   useDriverImpact,
   useLinkMapMeta,
+  usePrices,
   useSectorImpact,
   type ImpactRow,
   type LinkCheck,
+  type PriceSummary,
 } from '../../hooks/useLinkMap'
+import { Sparkline } from '../Sparkline'
 
 type Target = { kind: 'company' | 'sector' | 'driver'; id: string }
 
@@ -48,6 +51,18 @@ function Panel({
 }
 
 const tone = (score: number) => (score >= 0 ? 'var(--up)' : 'var(--down)')
+
+type Prices = Record<string, PriceSummary>
+type Quote = Extract<PriceSummary, { last: number }>
+const quote = (p: Prices, sym: string): Quote | null => {
+  const q = p[sym]
+  return q && !q.error ? (q as Quote) : null
+}
+const fmtPct = (v: number | null | undefined) =>
+  v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`
+const pctColor = (v: number | null | undefined) =>
+  v == null || v === 0 ? 'text-slate-400' : v > 0 ? 'text-[var(--up)]' : 'text-[var(--down)]'
+const fmtPx = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 })
 
 // ---------------------------------------------------------------- graph layout
 
@@ -109,6 +124,7 @@ function layoutGraph(rows: ImpactRow[], alternateRings: boolean): { nodes: GNode
 function NetworkGraph({
   centerLabel,
   rows,
+  prices,
   alternateRings,
   selected,
   onSelect,
@@ -116,6 +132,7 @@ function NetworkGraph({
 }: {
   centerLabel: string
   rows: ImpactRow[]
+  prices: Prices
   alternateRings: boolean
   selected: string | null
   onSelect: (s: string) => void
@@ -180,6 +197,15 @@ function NetworkGraph({
               fontWeight={on ? 700 : 500}
             >
               {n.row.symbol}
+              {quote(prices, n.row.symbol)?.chg_1d != null ? (
+                <tspan
+                  dx="4"
+                  fontWeight={500}
+                  fill={(quote(prices, n.row.symbol)?.chg_1d ?? 0) >= 0 ? 'var(--up)' : 'var(--down)'}
+                >
+                  {fmtPct(quote(prices, n.row.symbol)?.chg_1d)}
+                </tspan>
+              ) : null}
             </text>
           </g>
         )
@@ -233,12 +259,14 @@ function CheckTag({ c }: { c?: LinkCheck }) {
 function Movers({
   title,
   rows,
+  prices,
   selected,
   onSelect,
   onOpen,
 }: {
   title: string
   rows: ImpactRow[]
+  prices: Prices
   selected: string | null
   onSelect: (s: string) => void
   onOpen: (s: string) => void
@@ -256,7 +284,7 @@ function Movers({
           onClick={() => onSelect(r.symbol)}
           onDoubleClick={() => onOpen(r.symbol)}
           className={cn(
-            'grid w-full grid-cols-[5.5rem_1fr_3.2rem_2rem] items-center gap-2 border-b border-[var(--hair-soft)] px-2.5 py-[3px] text-left',
+            'grid w-full grid-cols-[5.2rem_1fr_3rem_3.6rem_2rem] items-center gap-2 border-b border-[var(--hair-soft)] px-2.5 py-[3px] text-left',
             'hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--acc)]',
             selected === r.symbol && 'bg-[var(--acc-soft)]',
           )}
@@ -273,6 +301,12 @@ function Movers({
           <span className="text-right font-mono text-[11px] tabular-nums" style={{ color: tone(r.score) }}>
             {r.score > 0 ? '+' : '−'}
             {Math.abs(r.score).toFixed(2)}
+          </span>
+          <span
+            className={cn('text-right font-mono text-[11px] tabular-nums', pctColor(quote(prices, r.symbol)?.chg_1d))}
+            title="1-day change"
+          >
+            {fmtPct(quote(prices, r.symbol)?.chg_1d)}
           </span>
           <CheckTag c={r.check} />
         </button>
@@ -316,9 +350,10 @@ function SectorHeat({ rows }: { rows: ImpactRow[] }) {
   )
 }
 
-function Evidence({ row, onOpen }: { row: ImpactRow | null; onOpen: (s: string) => void }) {
+function Evidence({ row, prices, onOpen }: { row: ImpactRow | null; prices: Prices; onOpen: (s: string) => void }) {
   if (!row) return <p className="p-2.5 text-[11px] text-slate-600">Select a node or a row to see why it is linked.</p>
   const c = row.check
+  const q = quote(prices, row.symbol)
   const kv = (k: string, v: React.ReactNode) => (
     <div className="flex justify-between gap-3 border-b border-[var(--hair-soft)] py-[3px]">
       <dt className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{k}</dt>
@@ -349,6 +384,22 @@ function Evidence({ row, onOpen }: { row: ImpactRow | null; onOpen: (s: string) 
         )}
         {kv('Path', <span className="text-[10.5px]">{row.via}</span>)}
         {kv('Paths found', row.paths)}
+        {kv(
+          'Last price',
+          q ? (
+            <span className="flex items-center gap-2">
+              <Sparkline points={q.series} width={56} height={14} />
+              ₹{fmtPx(q.last)}
+            </span>
+          ) : (
+            <span className="text-slate-600">–</span>
+          ),
+        )}
+        {q ? kv('1d / 5d / 1m', <span className="flex gap-2">
+          <span className={pctColor(q.chg_1d)}>{fmtPct(q.chg_1d)}</span>
+          <span className={pctColor(q.chg_5d)}>{fmtPct(q.chg_5d)}</span>
+          <span className={pctColor(q.chg_1m)}>{fmtPct(q.chg_1m)}</span>
+        </span>) : null}
         {kv(
           'Price check',
           c ? (
@@ -449,6 +500,16 @@ export function TerminalPage() {
   const ups = rows.filter((r) => r.direction === 'up')
   const downs = rows.filter((r) => r.direction === 'down')
   const sel = rows.find((r) => r.symbol === selected) ?? null
+
+  // Real prices for the centre stock and the strongest links (the server caps a request at 40,
+  // three of which are the index tape).
+  const priceSymbols = useMemo(() => {
+    const top = [...rows].sort((a, b) => Math.abs(b.score) - Math.abs(a.score)).slice(0, 36).map((r) => r.symbol)
+    return target.kind === 'company' ? [target.id, ...top] : top
+  }, [rows, target])
+  const priceQ = usePrices(priceSymbols)
+  const prices: Prices = priceQ.data?.prices ?? {}
+  const centerQuote = target.kind === 'company' ? quote(prices, target.id) : null
   const openStock = (s: string) => go({ kind: 'company', id: s })
 
   return (
@@ -521,10 +582,52 @@ export function TerminalPage() {
         ) : null}
       </div>
 
+      {/* index tape */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-0.5 border border-[var(--hair)] bg-black px-2.5 py-1 font-mono text-[11px] tabular-nums">
+        {['NIFTY', 'BANKNIFTY', 'SENSEX'].map((k) => {
+          const q = quote(prices, k)
+          return (
+            <span key={k} className="flex items-baseline gap-2">
+              <span className="text-slate-500">{k}</span>
+              {q ? (
+                <>
+                  <span className="text-slate-100">{fmtPx(q.last)}</span>
+                  <span className={pctColor(q.chg_1d)}>{fmtPct(q.chg_1d)}</span>
+                </>
+              ) : (
+                <span className="text-slate-700">–</span>
+              )}
+            </span>
+          )
+        })}
+        <span className="ml-auto text-[10px] text-slate-600">
+          {priceQ.data && !priceQ.data.available
+            ? priceQ.data.reason
+            : priceQ.data?.pending.length
+              ? `loading ${priceQ.data.pending.length} prices…`
+              : centerQuote
+                ? `daily close · as of ${centerQuote.as_of}`
+                : 'daily closes · Dhan'}
+        </span>
+      </div>
+
       {/* security header */}
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border border-[var(--hair)] bg-[var(--panel)] px-2.5 py-1.5">
         <span className="font-mono text-[10px] font-bold text-[var(--acc)]">{KIND_TAG[target.kind]}</span>
         <span className="font-mono text-lg font-extrabold leading-none text-slate-50">{centerLabel}</span>
+        {centerQuote ? (
+          <span className="flex items-baseline gap-3 font-mono tabular-nums">
+            <span className="text-lg font-bold text-slate-50">₹{fmtPx(centerQuote.last)}</span>
+            <span className={cn('text-[13px] font-semibold', pctColor(centerQuote.chg_1d))}>
+              {fmtPct(centerQuote.chg_1d)}
+            </span>
+            <span className="text-[11px] text-slate-500">
+              5d <span className={pctColor(centerQuote.chg_5d)}>{fmtPct(centerQuote.chg_5d)}</span> · 1m{' '}
+              <span className={pctColor(centerQuote.chg_1m)}>{fmtPct(centerQuote.chg_1m)}</span>
+            </span>
+            <Sparkline points={centerQuote.series} width={110} height={22} />
+          </span>
+        ) : null}
         <span className="text-[12px] text-slate-400">{subtitle}</span>
         <span className="ml-auto font-mono text-[11px] tabular-nums text-slate-500">
           <span className="text-[var(--up)]">▲ {ups.length}</span> · <span className="text-[var(--down)]">▼ {downs.length}</span>
@@ -542,23 +645,24 @@ export function TerminalPage() {
           <NetworkGraph
             centerLabel={centerLabel}
             rows={rows}
+            prices={prices}
             alternateRings={target.kind === 'driver'}
             selected={selected}
             onSelect={setSelected}
             onOpen={openStock}
           />
         </Panel>
-        <Panel tag="MOVERS" title="Likely direction" right="score = link strength" className="h-[34rem]">
-          <Movers title="Rises with it" rows={ups} selected={selected} onSelect={setSelected} onOpen={openStock} />
-          <Movers title="Falls / loses out" rows={downs} selected={selected} onSelect={setSelected} onOpen={openStock} />
+        <Panel tag="MOVERS" title="Likely direction" right="score · 1d · check" className="h-[34rem]">
+          <Movers title="Rises with it" rows={ups} prices={prices} selected={selected} onSelect={setSelected} onOpen={openStock} />
+          <Movers title="Falls / loses out" rows={downs} prices={prices} selected={selected} onSelect={setSelected} onOpen={openStock} />
         </Panel>
       </div>
 
       <div className="grid gap-1.5 lg:grid-cols-3">
-        <Panel tag="SECT" title="Sector spill-over" className="h-60">
+        <Panel tag="SECT" title="Sector spill-over" className="h-72">
           <SectorHeat rows={rows} />
         </Panel>
-        <Panel tag="DRV" title={target.kind === 'company' ? 'What moves this stock' : 'Context'} className="h-60">
+        <Panel tag="DRV" title={target.kind === 'company' ? 'What moves this stock' : 'Context'} className="h-72">
           {target.kind === 'company' && company.data ? (
             company.data.drivers.length === 0 ? (
               <p className="p-2.5 text-[11px] text-slate-600">No macro driver mapped to this stock yet.</p>
@@ -588,8 +692,8 @@ export function TerminalPage() {
             </p>
           )}
         </Panel>
-        <Panel tag="WHY" title="Evidence" className="h-60">
-          <Evidence row={sel} onOpen={openStock} />
+        <Panel tag="WHY" title="Evidence" className="h-72">
+          <Evidence row={sel} prices={prices} onOpen={openStock} />
         </Panel>
       </div>
 
