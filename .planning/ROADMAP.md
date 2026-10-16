@@ -183,13 +183,13 @@ Plans:
   3. Subscriber can pause their own account's automated trading without affecting any other subscriber's trading
   4. When a subscriber's risk gate tightens their exposure, that subscriber sees the tightened state plainly on their own dashboard rather than it being applied silently
 
-**Plans**: 10 plans
+**Plans**: 1/10 plans executed
 **UI hint**: yes
 
 Plans:
 **Wave 1**
 
-- [ ] 05-01-PLAN.md — Tracer: baseline suite run, TENANT_HOME decides where a subscriber's files live (Richard unchanged), tenant.py (id, size limit, fail-closed pause flag), GET /api/tenant/status, a subscriber instance refuses to start without a dashboard password, two subprocess subscribers never share settings, path probe (ISOL-01, ISOL-02, ISOL-03)
+- [x] 05-01-PLAN.md — Tracer: baseline suite run, TENANT_HOME decides where a subscriber's files live (Richard unchanged), tenant.py (id, size limit, fail-closed pause flag), GET /api/tenant/status, a subscriber instance refuses to start without a dashboard password, two subprocess subscribers never share settings, path probe (ISOL-01, ISOL-02, ISOL-03)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -295,7 +295,7 @@ run in parallel if that's preferred later — flagged here, not assumed.
 | 2. Order Placing & Tracking | 7/7 | Complete    | 2026-10-01 |
 | 3. Exit Optimisation | 6/6 | Complete    | 2026-10-03 |
 | 4. Dashboard UI/UX | 3/3 | Complete    | 2026-10-03 |
-| 5. Tenant Isolation Foundation | 0/10 | Planned | - |
+| 5. Tenant Isolation Foundation | 1/10 | In Progress|  |
 | 6. Broker Connection & Credential Vault | 0/TBD | Not started | - |
 | 7. Per-Subscriber Trading Safety | 0/TBD | Not started | - |
 | 8. Subscriber Reporting & Notifications | 0/TBD | Not started | - |
