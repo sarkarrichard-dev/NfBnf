@@ -14,10 +14,10 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
-from index_ai.config import MEMORY_DIR, DhanSettings, candle_interval_minutes, update_env_values
+from index_ai.config import TENANT_DIR, DhanSettings, candle_interval_minutes, update_env_values
 from index_ai.market_clock import now_ist_iso, parse_ist_datetime
 
-_OAUTH_STATE_PATH = MEMORY_DIR / "dhan_oauth_state.json"
+_OAUTH_STATE_PATH = TENANT_DIR / "dhan_oauth_state.json"
 _CONSENT_TTL_SECONDS = 600  # Dhan login links expire quickly (~few minutes)
 
 _UUID_TOKEN_RE = re.compile(
@@ -98,7 +98,7 @@ def _load_oauth_state() -> dict[str, Any]:
 
 
 def _save_oauth_state(state: dict[str, Any]) -> None:
-    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    TENANT_DIR.mkdir(parents=True, exist_ok=True)
     _OAUTH_STATE_PATH.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 

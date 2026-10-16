@@ -1,4 +1,4 @@
-"""Refuse to start a second server against the same memory/ directory.
+"""Refuse to start a second server against the same subscriber folder (memory/ for the main instance).
 
 Two ``index_ai.server`` processes silently share one ``.env`` and one set of
 SQLite databases. The in-process ``threading.Lock`` around ``.env`` writes does
@@ -7,7 +7,7 @@ databases' OS-level file locks — every ``open_trades_for_mode`` read (and so
 every Paper/Live switch and lot change) blocks for seconds behind the other
 process's write. Worse, on a trading day both scanners could place orders.
 
-This takes an OS advisory lock on a file in ``memory/`` for the process
+This takes an OS advisory lock on a file in that folder for the process
 lifetime. The OS drops it on any exit, clean or crash, so there is no stale-lock
 problem and no PID-liveness guessing.
 """
@@ -17,9 +17,9 @@ from __future__ import annotations
 import os
 import sys
 
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 
-_LOCK_PATH = MEMORY_DIR / ".server.lock"
+_LOCK_PATH = TENANT_DIR / ".server.lock"
 _handle = None  # kept alive for the process lifetime; releasing it releases the lock
 
 _MESSAGE = (
@@ -36,7 +36,7 @@ def acquire_or_exit() -> None:
     global _handle
     if os.getenv("PYTEST_CURRENT_TEST"):
         return
-    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    TENANT_DIR.mkdir(parents=True, exist_ok=True)
     _handle = open(_LOCK_PATH, "a+")  # noqa: SIM115 — held (and locked) for the whole run
     try:
         if sys.platform == "win32":

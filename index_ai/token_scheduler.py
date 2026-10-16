@@ -7,10 +7,10 @@ import os
 from datetime import datetime, time
 from typing import Any
 
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 from index_ai.market_clock import now_ist, parse_time_env
 
-_STATE_PATH = MEMORY_DIR / "dhan_token_schedule.json"
+_STATE_PATH = TENANT_DIR / "dhan_token_schedule.json"
 
 
 def daily_renew_time() -> time:
@@ -33,7 +33,7 @@ def _load_state() -> dict[str, Any]:
 
 
 def _save_state(state: dict[str, Any]) -> None:
-    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    TENANT_DIR.mkdir(parents=True, exist_ok=True)
     _STATE_PATH.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 

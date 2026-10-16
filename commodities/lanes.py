@@ -27,7 +27,7 @@ from commodities.instruments import BY_KEY, CommoditySpec, candle_instrument, lo
 from commodities.session import entries_open, is_mcx_trading_day, mcx_day, past_squareoff
 from index_ai import notify
 from index_ai.atomic_io import atomic_write_json
-from index_ai.config import MEMORY_DIR, settings
+from index_ai.config import TENANT_DIR, settings
 from index_ai.dhan import DhanClient, chart_response_to_frame
 from index_ai.market_clock import now_ist, now_ist_iso
 from index_ai.strategies.futures.engine import FLAT, LONG, entry_trigger, trend_read
@@ -35,8 +35,8 @@ from index_ai.strategies.futures.price_trail import PriceTrailLevels, update_pri
 
 logger = logging.getLogger(__name__)
 
-STATE_PATH = MEMORY_DIR / "commodity_state.json"
-JOURNAL_PATH = MEMORY_DIR / "commodity_journal.jsonl"
+STATE_PATH = TENANT_DIR / "commodity_state.json"
+JOURNAL_PATH = TENANT_DIR / "commodity_journal.jsonl"
 
 _FRAME_TTL_S = 240.0
 _frame_cache: dict[tuple[str, str], tuple[float, pd.DataFrame]] = {}
@@ -67,7 +67,7 @@ def _save_state(state: dict[str, Any]) -> None:
 
 
 def _journal(trade: dict[str, Any]) -> None:
-    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    TENANT_DIR.mkdir(parents=True, exist_ok=True)
     with JOURNAL_PATH.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(trade, default=str) + "\n")
 
