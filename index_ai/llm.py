@@ -1,7 +1,8 @@
 """Optional LLM text generation for the advisory commentary layer.
 
 Uses Google Gemini (free tier) if ``GEMINI_API_KEY`` is set, else Anthropic if
-``ANTHROPIC_API_KEY`` is set. Returns ``None`` when neither is configured or the
+``ANTHROPIC_API_KEY`` is set, else OpenRouter if ``OPENROUTER_API_KEY`` is set (one key for many
+models; pick one with ``OPENROUTER_MODEL``). Returns ``None`` when neither is configured or the
 call fails — every caller here is advisory and has a deterministic fallback, so a
 missing key or a network blip never breaks the dashboard.
 
@@ -14,11 +15,48 @@ import os
 
 
 def enabled() -> bool:
-    return bool(os.getenv("GEMINI_API_KEY") or os.getenv("ANTHROPIC_API_KEY"))
+    return bool(
+        os.getenv("GEMINI_API_KEY") or os.getenv("ANTHROPIC_API_KEY") or os.getenv("OPENROUTER_API_KEY")
+    )
 
 
 def ask(system: str, prompt: str, *, max_tokens: int = 900) -> str | None:
-    return _gemini(system, prompt, max_tokens) or _anthropic(system, prompt, max_tokens)
+    return (
+        _gemini(system, prompt, max_tokens)
+        or _anthropic(system, prompt, max_tokens)
+        or _openrouter(system, prompt, max_tokens)
+    )
+
+
+def _openrouter(system: str, prompt: str, max_tokens: int) -> str | None:
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        return None
+    try:
+        import httpx
+
+        resp = httpx.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json={
+                # a small, cheap model is plenty for tagging headlines; override to taste
+                "model": os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini"),
+                "max_tokens": max_tokens,
+                "temperature": 0.3,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                ],
+            },
+            timeout=45,
+        )
+        resp.raise_for_status()
+        choices = resp.json().get("choices") or []
+        if not choices:
+            return None
+        return ((choices[0].get("message") or {}).get("content") or "").strip() or None
+    except Exception:  # noqa: BLE001 - advisory layer: any failure means "no answer"
+        return None
 
 
 def _gemini(system: str, prompt: str, max_tokens: int) -> str | None:
