@@ -60,8 +60,13 @@ def _test_env(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     monkeypatch.setattr("index_ai.market_log.DB_PATH", tmp_path / "market_log.sqlite")
     # the cost model reads measured spreads from memory/ -- tests use the fixed
     # defaults unless they supply their own samples
-    monkeypatch.setattr("index_ai.market_context.spread_calib.SAMPLES_PATH",
-                        tmp_path / "spread_samples.jsonl")
+    monkeypatch.setattr(
+        "index_ai.market_context.spread_calib.SAMPLES_PATH", tmp_path / "spread_samples.jsonl"
+    )
+    # every lane reads the pause flag and every size read checks the limit file, so
+    # tests must never see the real ones
+    monkeypatch.setattr("index_ai.tenant.TENANT_FILE", tmp_path / "tenant.json")
+    monkeypatch.setattr("index_ai.tenant.PAUSE_PATH", tmp_path / "pause.json")
     import index_ai.charges as _charges
 
     _charges._measured_cache.clear()

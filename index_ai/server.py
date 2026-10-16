@@ -25,6 +25,7 @@ from index_ai.config import (
     ARM_LIVE_PHRASE,
     DASHBOARD_DIR,
     MEMORY_DIR,
+    SHARED_READ_ONLY,
     AppSettings,
     arm_live_trading,
     candle_interval_minutes,
@@ -35,6 +36,7 @@ from index_ai.config import (
     settings,
 )
 from index_ai.risk import kill_switch_state
+from index_ai.tenant_api import router as tenant_router
 from index_ai.risk_policy import policy_summary
 from index_ai.strategies.strategy_params import strategy_tuning_summary
 from index_ai.dhan import DhanClient
@@ -495,6 +497,12 @@ if _PUBLIC and len(_DASHBOARD_PW) < 12:
         "PUBLIC_DEPLOY=true needs DASHBOARD_PASSWORD set to 12+ characters -- "
         "this API can arm live orders and must not be reachable without one."
     )
+if SHARED_READ_ONLY and len(_DASHBOARD_PW) < 12:
+    raise RuntimeError(
+        "A subscriber's instance (TENANT_HOME is set) needs DASHBOARD_PASSWORD set to 12+ "
+        "characters in its own .env -- python -m scripts.tenant_admin init creates one. "
+        "Its controls must never be reachable without a password."
+    )
 
 _AUTH_OPEN_PATHS = frozenset({"/api/health"})
 _AUTH_MAX_FAILS, _AUTH_WINDOW_S = 10, 15 * 60
@@ -561,6 +569,10 @@ try:
     app.include_router(investing_router)
 except Exception as _investing_exc:
     logging.getLogger(__name__).warning("investing router not mounted: %s", _investing_exc)
+
+# A subscriber's own status (pause flag, size limits). Unguarded on purpose: a broken
+# tenant module must stop the server rather than silently drop the subscriber's controls.
+app.include_router(tenant_router)
 
 # Exposed on /api/status so the dashboard can detect a stale server process.
 API_CAPABILITIES: dict[str, Any] = {

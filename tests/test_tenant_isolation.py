@@ -92,3 +92,28 @@ def test_two_homes_keep_their_own_settings(tmp_path):
         assert Path(r["env_path"]).resolve() == (home / ".env").resolve()
     assert (t2 / "pause.json").exists()
     assert not (t3 / "pause.json").exists()
+
+
+_ROUTE_SNIPPET = """
+    import os
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from index_ai import tenant, tenant_api
+    if os.environ.get("PAUSE_IT") == "yes":
+        tenant.set_paused(True)
+    app = FastAPI()
+    app.include_router(tenant_api.router)
+    body = TestClient(app).get("/api/tenant/status").json()
+    result = {"body": body, "direct": tenant.status()}
+"""
+
+
+def test_status_route_answers_for_its_own_home(tmp_path):
+    t2 = _home(tmp_path, "t2", "tenant-2", 2, 40)
+    t3 = _home(tmp_path, "t3", "tenant-3", 5, 100)
+    p2 = start(t2, _ROUTE_SNIPPET, PAUSE_IT="yes", LOTS_PER_TRADE="")
+    p3 = start(t3, _ROUTE_SNIPPET, PAUSE_IT="no", LOTS_PER_TRADE="")
+    r2, r3 = finish(p2), finish(p3)
+    assert r2["body"]["tenant_id"] == "tenant-2" and r2["body"]["paused"] is True
+    assert r3["body"]["tenant_id"] == "tenant-3" and r3["body"]["paused"] is False
+    assert r2["body"] == r2["direct"] and r3["body"] == r3["direct"]
