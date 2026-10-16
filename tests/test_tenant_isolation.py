@@ -1,8 +1,8 @@
 """Two real subscriber processes, side by side, never see each other's settings.
 
 Each "tenant" is a separate Python process with its own TENANT_HOME (see
-tests/_tenant_worker.py). No snippet imports index_ai.server and no Telegram variable
-is set anywhere.
+tests/_tenant_worker.py). Snippets must never import index_ai.server, and no Telegram
+variable is set anywhere.
 """
 
 from __future__ import annotations
