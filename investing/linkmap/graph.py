@@ -15,6 +15,9 @@ from functools import lru_cache
 from pathlib import Path
 
 SEED_PATH = Path(__file__).resolve().parent / "seed.txt"
+# Links backed by a quoted filing/concall passage (written by ``extract.apply``).
+# They override a seed link for the same pair, so a sourced link always wins.
+SOURCED_PATH = Path(__file__).resolve().parent / "sourced.txt"
 
 # Each extra hop is weaker than the one before it.
 HOP_DECAY = 0.5
@@ -162,9 +165,23 @@ def check(g: Graph) -> list[str]:
     return problems
 
 
+def merge_sourced(g: Graph, sourced: Graph) -> None:
+    """Fold sourced links into ``g``; a sourced link replaces a seed link for the same pair."""
+    by_pair = {(lk.src, lk.dst): i for i, lk in enumerate(g.links)}
+    for lk in sourced.links:
+        i = by_pair.get((lk.src, lk.dst))
+        if i is None:
+            by_pair[(lk.src, lk.dst)] = len(g.links)
+            g.links.append(lk)
+        else:
+            g.links[i] = lk
+
+
 @lru_cache(maxsize=1)
 def load() -> Graph:
     g = parse(SEED_PATH.read_text(encoding="utf-8"))
+    if SOURCED_PATH.is_file():
+        merge_sourced(g, parse(SOURCED_PATH.read_text(encoding="utf-8")))
     problems = check(g)
     if problems:
         raise ValueError("link map seed is inconsistent:\n  " + "\n  ".join(problems))
