@@ -56,9 +56,9 @@ def enabled() -> bool:
 
 
 def _stamp_path() -> str:
-    from index_ai.config import MEMORY_DIR
+    from index_ai.config import TENANT_DIR
 
-    return str(MEMORY_DIR / ".notify_seen.json")
+    return str(TENANT_DIR / ".notify_seen.json")
 
 
 def _load_stamps() -> dict[str, float]:

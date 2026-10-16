@@ -18,10 +18,10 @@ import json
 import os
 from typing import Any
 
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 from index_ai.market_clock import now_ist, now_ist_iso
 
-CACHE_PATH = MEMORY_DIR / "ai_commentary.json"
+CACHE_PATH = TENANT_DIR / "ai_commentary.json"
 MAX_TOKENS = 900
 
 _SYSTEM = """You are the analyst for an Indian index options/futures trading system.
@@ -148,7 +148,7 @@ def generate(kind: str = "pre_open") -> dict[str, Any]:
         "generated_at_ist": now_ist_iso(),
     }
     try:
-        MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+        TENANT_DIR.mkdir(parents=True, exist_ok=True)
         cache = json.loads(CACHE_PATH.read_text(encoding="utf-8")) if CACHE_PATH.is_file() else {}
         cache[kind] = out
         CACHE_PATH.write_text(json.dumps(cache, indent=2, default=str), encoding="utf-8")

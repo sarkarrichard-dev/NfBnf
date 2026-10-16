@@ -11,12 +11,12 @@ from typing import Any
 
 import httpx
 
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 from index_ai.market_clock import format_ist_display, now_ist_iso
 
 _log = logging.getLogger(__name__)
 
-HF_DIR = MEMORY_DIR / "hf"
+HF_DIR = TENANT_DIR / "hf"
 DATASET_PATH = HF_DIR / "outcomes.jsonl"
 META_PATH = HF_DIR / "hf_meta.json"
 

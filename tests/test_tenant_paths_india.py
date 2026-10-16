@@ -20,6 +20,9 @@ MOVED = [
     ("index_ai.data_epoch", "_PATH", "data_epoch.txt"),
     ("index_ai.brain.model", "MODEL_DIR", "models"),
     ("index_ai.ml_outcomes", "MODEL_DIR", "models"),
+    ("index_ai.brain.commentary", "CACHE_PATH", "ai_commentary.json"),
+    ("index_ai.hf_learning", "HF_DIR", "hf"),
+    ("index_ai.notify", "_stamp_path()", ".notify_seen.json"),
 ]
 SHARED = [
     ("index_ai.strategies.futures.paper", "_ATR_PATH", "stock_atr.json"),
