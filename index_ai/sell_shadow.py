@@ -18,9 +18,9 @@ import threading
 from typing import Any
 
 from index_ai.atomic_io import atomic_write_json
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 
-STORE = MEMORY_DIR / "sell_shadow.json"
+STORE = TENANT_DIR / "sell_shadow.json"
 _LOCK = threading.Lock()
 _live: dict[str, list[dict[str, Any]]] = {}  # instrument -> open shadows (in memory, hot path)
 _loaded = False

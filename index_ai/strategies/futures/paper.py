@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from index_ai.config import MEMORY_DIR, settings
+from index_ai.config import MEMORY_DIR, TENANT_DIR, settings
 from index_ai.dhan import DhanClient, chart_response_to_frame
 from index_ai.instruments import get_instrument
 from index_ai.market_clock import now_ist, now_ist_iso
@@ -41,8 +41,8 @@ from index_ai.strategies.futures.stock_config import daily_atr, stock_config
 from index_ai.strategies.futures.stock_universe import STOCK_FUTURES_UNIVERSE, load_universe_meta
 
 IST = ZoneInfo("Asia/Kolkata")
-STATE_PATH = MEMORY_DIR / "futures_paper.json"
-JOURNAL_PATH = MEMORY_DIR / "futures_journal.jsonl"
+STATE_PATH = TENANT_DIR / "futures_paper.json"
+JOURNAL_PATH = TENANT_DIR / "futures_journal.jsonl"
 _ATR_PATH = MEMORY_DIR / "stock_atr.json"
 
 # per-run caches, all fail-open
@@ -196,12 +196,12 @@ def _load_state() -> dict[str, Any]:
 
 
 def _save_state(state: dict[str, Any]) -> None:
-    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    TENANT_DIR.mkdir(parents=True, exist_ok=True)
     STATE_PATH.write_text(json.dumps(state, indent=2, default=str), encoding="utf-8")
 
 
 def _journal(trade: dict[str, Any]) -> None:
-    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    TENANT_DIR.mkdir(parents=True, exist_ok=True)
     with JOURNAL_PATH.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(trade, default=str) + "\n")
 

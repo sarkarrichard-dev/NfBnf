@@ -23,11 +23,11 @@ import json
 import os
 from typing import Any
 
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 from index_ai.market_clock import now_ist, today_ist_date
 
-STATE_PATH = MEMORY_DIR / "daily_ops.json"
-REPORT_DIR = MEMORY_DIR / "daily_reports"
+STATE_PATH = TENANT_DIR / "daily_ops.json"
+REPORT_DIR = TENANT_DIR / "daily_reports"
 
 
 def _state() -> dict[str, Any]:
@@ -41,7 +41,7 @@ def _state() -> dict[str, Any]:
 
 def _save(state: dict[str, Any]) -> None:
     try:
-        MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+        TENANT_DIR.mkdir(parents=True, exist_ok=True)
         STATE_PATH.write_text(json.dumps(state, indent=2, default=str), encoding="utf-8")
     except Exception:
         pass

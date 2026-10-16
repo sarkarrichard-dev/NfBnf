@@ -16,10 +16,10 @@ import json
 import re
 from typing import Any
 
-from index_ai.config import MEMORY_DIR
+from index_ai.config import TENANT_DIR
 from index_ai.market_clock import now_ist_iso, today_ist_date
 
-CACHE_PATH = MEMORY_DIR / "day_review.json"
+CACHE_PATH = TENANT_DIR / "day_review.json"
 _TS_TAIL = re.compile(r"\s*@\s*\d{1,2}\s+\w{3}\s+\d{4},.*$")  # " @ 31 Aug 2026, 3:14 PM IST"
 
 
@@ -314,7 +314,7 @@ def build_day_review(*, refresh: bool = False) -> dict[str, Any]:
         "review": review,
     }
     try:
-        MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+        TENANT_DIR.mkdir(parents=True, exist_ok=True)
         CACHE_PATH.write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
     except Exception:
         pass
