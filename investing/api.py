@@ -150,6 +150,6 @@ async def linkmap_prices(symbols: str = "", indices: bool = True) -> dict:
 
 
 # the outlook system (news / results / brain) lives in its own package
-from investing.outlook.api import router as _outlook_router
+from investing.outlook.api import router as _outlook_router  # noqa: E402
 
 router.include_router(_outlook_router)
