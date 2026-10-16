@@ -183,13 +183,13 @@ Plans:
   3. Subscriber can pause their own account's automated trading without affecting any other subscriber's trading
   4. When a subscriber's risk gate tightens their exposure, that subscriber sees the tightened state plainly on their own dashboard rather than it being applied silently
 
-**Plans**: 9 plans
+**Plans**: 10 plans
 **UI hint**: yes
 
 Plans:
 **Wave 1**
 
-- [ ] 05-01-PLAN.md — Tracer: TENANT_HOME decides where a subscriber's files live (Richard unchanged), tenant.py (id, size limit, pause flag), GET /api/tenant/status, two subprocess subscribers never share settings, path probe (ISOL-01, ISOL-02, ISOL-03)
+- [ ] 05-01-PLAN.md — Tracer: baseline suite run, TENANT_HOME decides where a subscriber's files live (Richard unchanged), tenant.py (id, size limit, fail-closed pause flag), GET /api/tenant/status, a subscriber instance refuses to start without a dashboard password, two subprocess subscribers never share settings, path probe (ISOL-01, ISOL-02, ISOL-03)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -198,21 +198,22 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 05-04-PLAN.md — Shared market data read-only in a subscriber instance (market log, spread samples, candle cache, S3 backup), permanent leak guard, kill-switch two-subscriber proof (ISOL-01)
-- [ ] 05-05-PLAN.md — Operator size limits enforced on write (plain 400) and read (clamp) for lots and $ margin, junk refused, concurrency proof, scripts/tenant_admin.py (ISOL-02)
-- [ ] 05-06-PLAN.md — POST /api/tenant/pause and the six lane gates after exits (India, futures, commodities, crypto perps, straddle, strangle), per-subscriber restart and password tests (ISOL-03)
+- [ ] 05-04-PLAN.md — Big shared logs read-only in a subscriber instance (market log, spread/funding samples, both candle caches), S3 backup and Outlook refresh refused, permanent leak guard, kill-switch two-subscriber proof (ISOL-01)
+- [ ] 05-05-PLAN.md — Operator size limits enforced on write (plain 400) and read (clamp) for lots and $ margin, junk refused with 400 not 422, concurrency proof, scripts/tenant_admin.py with a generated dashboard password (ISOL-02)
+- [ ] 05-06-PLAN.md — POST /api/tenant/pause (raw body, plain 400) and the India, futures and commodities gates after exits; restart, password and no-password tests (ISOL-03)
+- [ ] 05-07-PLAN.md — Crypto perps, BTC straddle and BTC strangle honour the pause after their position handling (ISOL-03)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 05-07-PLAN.md — Plain tightened / stopped notice from the risk manager's own numbers, effective lots in the lots summary (ISOL-04)
+- [ ] 05-08-PLAN.md — Plain tightened / stopped notice from the risk manager's own numbers, effective lots in the lots summary (ISOL-04)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 05-08-PLAN.md — Dashboard: notices on every tab, Automated trading switch, today's real size and the account's lot limit in the Execution panel (ISOL-02, ISOL-03, ISOL-04)
+- [ ] 05-09-PLAN.md — Dashboard: notices on every tab, Automated trading switch, today's real size and the account's lot limit in the Execution panel (ISOL-02, ISOL-03, ISOL-04)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 05-09-PLAN.md — Headline two-subscriber side-by-side test, plain docs, phase gate with reviewers, Richard's no-arming end-of-phase look (ISOL-01, ISOL-02, ISOL-03, ISOL-04)
+- [ ] 05-10-PLAN.md — Headline two-subscriber side-by-side test, phase gate against the 05-01 baseline with reviewers, then plain docs and CLAUDE.md numbers, Richard's no-arming end-of-phase look (ISOL-01, ISOL-02, ISOL-03, ISOL-04)
 
 ### Phase 6: Broker Connection & Credential Vault
 
@@ -294,7 +295,7 @@ run in parallel if that's preferred later — flagged here, not assumed.
 | 2. Order Placing & Tracking | 7/7 | Complete    | 2026-10-01 |
 | 3. Exit Optimisation | 6/6 | Complete    | 2026-10-03 |
 | 4. Dashboard UI/UX | 3/3 | Complete    | 2026-10-03 |
-| 5. Tenant Isolation Foundation | 0/9 | Planned | - |
+| 5. Tenant Isolation Foundation | 0/10 | Planned | - |
 | 6. Broker Connection & Credential Vault | 0/TBD | Not started | - |
 | 7. Per-Subscriber Trading Safety | 0/TBD | Not started | - |
 | 8. Subscriber Reporting & Notifications | 0/TBD | Not started | - |
