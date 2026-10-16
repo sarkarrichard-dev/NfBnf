@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from index_ai.config import MEMORY_DIR, settings
+from index_ai.config import TENANT_DIR, settings
 from index_ai.market_clock import (
     format_ist_display,
     is_entry_session_timestamp,
@@ -18,7 +18,7 @@ from index_ai.scanner import scanner_status
 
 
 def _read_log_tail(max_lines: int = 80) -> list[str]:
-    log_path = MEMORY_DIR / "server.log"
+    log_path = TENANT_DIR / "server.log"
     if not log_path.is_file():
         return []
     try:
@@ -211,7 +211,7 @@ def build_ops_status() -> dict[str, Any]:
         },
         "events": (auto.get("events") or [])[:40],
         "log_tail": _read_log_tail(),
-        "log_file": str(MEMORY_DIR / "server.log"),
+        "log_file": str(TENANT_DIR / "server.log"),
         "trading_gates": tg,
     }
 

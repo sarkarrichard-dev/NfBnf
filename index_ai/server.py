@@ -24,8 +24,8 @@ from index_ai.reports import build_report, export_filename, report_to_csv
 from index_ai.config import (
     ARM_LIVE_PHRASE,
     DASHBOARD_DIR,
-    MEMORY_DIR,
     SHARED_READ_ONLY,
+    TENANT_DIR,
     AppSettings,
     arm_live_trading,
     candle_interval_minutes,
@@ -2207,8 +2207,8 @@ def configure_server_logging() -> Path:
                 return dt.strftime(datefmt)
             return dt.strftime("%H:%M:%S IST")
 
-    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
-    log_path = MEMORY_DIR / "server.log"
+    TENANT_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = TENANT_DIR / "server.log"
     fmt = IstLogFormatter(
         "%(asctime)s %(levelname)s %(name)s: %(message)s",
         datefmt="%H:%M:%S IST",
