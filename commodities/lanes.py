@@ -25,7 +25,7 @@ from commodities.charges import round_trip_cost_rupees, slippage_rupees
 from commodities.config import CommoditySettings, commodity_settings, signal_config
 from commodities.instruments import BY_KEY, CommoditySpec, candle_instrument, load_universe_meta
 from commodities.session import entries_open, is_mcx_trading_day, mcx_day, past_squareoff
-from index_ai import notify
+from index_ai import notify, tenant
 from index_ai.atomic_io import atomic_write_json
 from index_ai.config import TENANT_DIR, settings
 from index_ai.dhan import DhanClient, chart_response_to_frame
@@ -342,6 +342,9 @@ def tick(
         return ev
 
     # entry
+    if tenant.paused():  # "pause my trading": nothing new, open positions were handled above
+        ev["reason"] = "paused by you"
+        return ev
     if not entries_open(spec.dst_session):
         ev["reason"] = "outside MCX entry window"
         return ev

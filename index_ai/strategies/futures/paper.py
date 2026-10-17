@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from index_ai import tenant
 from index_ai.config import MEMORY_DIR, TENANT_DIR, settings
 from index_ai.dhan import DhanClient, chart_response_to_frame
 from index_ai.instruments import get_instrument
@@ -341,6 +342,9 @@ def tick(client: DhanClient, key: str, state: dict[str, Any]) -> dict[str, Any]:
         return out
 
     # look for an entry
+    if tenant.paused():  # "pause my trading": nothing new, open positions were handled above
+        out["reason"] = "paused by you"
+        return out
     if tr.direction == FLAT or not (cfg.entry_start <= ts.time() <= cfg.entry_window_end):
         out["reason"] = "flat" if tr.direction == FLAT else "outside window"
         return out
