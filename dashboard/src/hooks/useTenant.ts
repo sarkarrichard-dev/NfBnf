@@ -52,6 +52,6 @@ export function useSetPaused() {
       qc.setQueryData(['tenant'], res)
       toast.success(res.paused ? 'Automated trading paused' : 'Automated trading resumed')
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: () => toast.error("Couldn't change automated trading just now. Please try again."),
   })
 }

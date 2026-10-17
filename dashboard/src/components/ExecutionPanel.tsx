@@ -187,6 +187,7 @@ export const ExecutionPanel = memo(function ExecutionPanel({
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">
             Automated trading
           </p>
+          {tenant.data ? (
           <button
             type="button"
             role="switch"
@@ -216,6 +217,9 @@ export const ExecutionPanel = memo(function ExecutionPanel({
             <span className="z-0 flex-1 text-center text-slate-400">On</span>
             <span className="z-0 flex-1 text-center text-slate-400">Paused</span>
           </button>
+          ) : (
+            <p className="text-xs text-slate-500">Not available until the app is restarted.</p>
+          )}
           <p className="mt-1.5 max-w-[220px] text-xs text-slate-500">
             Pausing stops new automated trades. Open trades keep their stops, and you can still
             close them yourself.
@@ -266,7 +270,8 @@ export const ExecutionPanel = memo(function ExecutionPanel({
           ) : null}
           {exposure?.configured_lots != null &&
           exposure.effective_lots != null &&
-          exposure.effective_lots < exposure.configured_lots ? (
+          exposure.effective_lots < exposure.configured_lots &&
+          exposure.level === 'tightened' ? (
             <p className="mt-1 text-xs text-[var(--warn)]">
               Today: <span className="font-mono tabular-nums">{exposure.effective_lots}</span>{' '}
               {lotWord(exposure.effective_lots)} per trade — see the notice at the top.

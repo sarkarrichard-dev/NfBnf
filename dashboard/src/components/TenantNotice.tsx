@@ -21,9 +21,9 @@ export function TenantNotice({ hideStopped }: { hideStopped: boolean }) {
 
   return (
     <>
-      {notices.map((n) => (
+      {notices.map((n, i) => (
         <div
-          key={n.level}
+          key={`${n.level}-${i}`}
           role="status"
           className={cn(
             'mb-4 flex flex-wrap items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm',
