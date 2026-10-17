@@ -11,6 +11,7 @@ from index_ai.trade_lots import (
     MAX_LOTS_PER_TRADE,
     MIN_LOTS_PER_TRADE,
     get_lots_per_trade,
+    lots_settings_summary,
     order_quantity,
     set_lots_per_trade,
     stamp_option_quantities,
@@ -80,12 +81,18 @@ def test_changing_lots_never_resizes_an_open_or_closed_trade(lots_db: None) -> N
     so its exit order no longer matched the position held at the broker."""
     from index_ai.learning import open_trades, reconcile_all_trade_lots, record_trade
 
-    record_trade(mode="LIVE", instrument="NIFTY", action="BUY_CE", confidence=0.7,
-                 option={"quantity": 65, "instrument": "NIFTY", "security_id": 1},
-                 signal={}, status="LIVE_OPEN")
+    record_trade(
+        mode="LIVE",
+        instrument="NIFTY",
+        action="BUY_CE",
+        confidence=0.7,
+        option={"quantity": 65, "instrument": "NIFTY", "security_id": 1},
+        signal={},
+        status="LIVE_OPEN",
+    )
     c = TestClient(app)
     c.post("/api/settings/lots", json={"lots": 3})
-    reconcile_all_trade_lots()                     # the startup pass, all rows
+    reconcile_all_trade_lots()  # the startup pass, all rows
     (t,) = open_trades()
     assert t["option"]["quantity"] == 65
 
@@ -100,3 +107,27 @@ def test_lots_api_adjust(lots_db: None) -> None:
     down = c.post("/api/settings/lots", json={"delta": -1}).json()
     assert down["lots_per_trade"] == 1
     assert down["policy"]["max_daily_loss_rupees"] == 9000
+
+
+def test_summary_shows_effective_lots_on_a_tightened_day(lots_db: None, monkeypatch) -> None:
+    monkeypatch.setattr("index_ai.risk_manager._crypto_live_usd_today", lambda: 0.0)
+    monkeypatch.setattr("index_ai.learning.today_live_realized_pnl", lambda: -14_000)
+    set_lots_per_trade(3)
+    s = lots_settings_summary()
+    size = get_instrument("NIFTY").lot_size
+    assert s["lots_per_trade"] == 3
+    assert s["effective_lots"] == 1
+    assert s["lots_reduced"] is True
+    assert s["per_index"]["NIFTY"]["order_quantity"] == size * 3
+    assert s["per_index"]["NIFTY"]["effective_order_quantity"] == size
+
+
+def test_summary_effective_equals_configured_on_a_normal_day(lots_db: None, monkeypatch) -> None:
+    monkeypatch.setattr("index_ai.risk_manager._crypto_live_usd_today", lambda: 0.0)
+    monkeypatch.setattr("index_ai.learning.today_live_realized_pnl", lambda: 0.0)
+    set_lots_per_trade(3)
+    s = lots_settings_summary()
+    assert s["effective_lots"] == 3
+    assert s["lots_reduced"] is False
+    nifty = s["per_index"]["NIFTY"]
+    assert nifty["effective_order_quantity"] == nifty["order_quantity"]
