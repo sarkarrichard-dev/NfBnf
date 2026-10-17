@@ -183,7 +183,7 @@ Plans:
   3. Subscriber can pause their own account's automated trading without affecting any other subscriber's trading
   4. When a subscriber's risk gate tightens their exposure, that subscriber sees the tightened state plainly on their own dashboard rather than it being applied silently
 
-**Plans**: 4/10 plans executed
+**Plans**: 5/10 plans executed
 **UI hint**: yes
 
 Plans:
@@ -199,7 +199,7 @@ Plans:
 **Wave 3** *(blocked on Wave 2 completion)*
 
 - [x] 05-04-PLAN.md — Big shared logs read-only in a subscriber instance (market log, spread/funding samples, both candle caches), S3 backup and Outlook refresh refused, permanent leak guard, kill-switch two-subscriber proof (ISOL-01)
-- [ ] 05-05-PLAN.md — Operator size limits enforced on write (plain 400) and read (clamp) for lots and $ margin, junk refused with 400 not 422, concurrency proof, scripts/tenant_admin.py with a generated dashboard password (ISOL-02)
+- [x] 05-05-PLAN.md — Operator size limits enforced on write (plain 400) and read (clamp) for lots and $ margin, junk refused with 400 not 422, concurrency proof, scripts/tenant_admin.py with a generated dashboard password (ISOL-02)
 - [ ] 05-06-PLAN.md — POST /api/tenant/pause (raw body, plain 400) and the India, futures and commodities gates after exits; restart, password and no-password tests (ISOL-03)
 - [ ] 05-07-PLAN.md — Crypto perps, BTC straddle and BTC strangle honour the pause after their position handling (ISOL-03)
 
@@ -295,7 +295,7 @@ run in parallel if that's preferred later — flagged here, not assumed.
 | 2. Order Placing & Tracking | 7/7 | Complete    | 2026-10-01 |
 | 3. Exit Optimisation | 6/6 | Complete    | 2026-10-03 |
 | 4. Dashboard UI/UX | 3/3 | Complete    | 2026-10-03 |
-| 5. Tenant Isolation Foundation | 4/10 | In Progress|  |
+| 5. Tenant Isolation Foundation | 5/10 | In Progress|  |
 | 6. Broker Connection & Credential Vault | 0/TBD | Not started | - |
 | 7. Per-Subscriber Trading Safety | 0/TBD | Not started | - |
 | 8. Subscriber Reporting & Notifications | 0/TBD | Not started | - |

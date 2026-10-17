@@ -3,16 +3,16 @@ gsd_state_version: 1.0
 current_phase: 05
 current_phase_name: Tenant Isolation Foundation
 status: executing
-stopped_at: Completed 05-04-PLAN.md
-last_updated: "2026-10-17T04:00:23.644Z"
+stopped_at: Completed 05-05-PLAN.md
+last_updated: "2026-10-17T04:14:46.840Z"
 last_activity: 2026-10-17
 last_activity_desc: Phase 05 execution started
-state_head: fa024db55156209870328c4b1a67dc99343410f2
+state_head: 53811466aa7ebc8528ffcf377feebae3900cea8a
 progress:
   total_phases: 10
   completed_phases: 4
   total_plans: 30
-  completed_plans: 24
+  completed_plans: 25
   percent: 40
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-30)
 ## Current Position
 
 Phase: 05 (Tenant Isolation Foundation) — EXECUTING
-Plan: 5 of 10
+Plan: 6 of 10
 Status: Ready to execute
 Last activity: 2026-10-17 — Phase 05 execution started
 
@@ -85,6 +85,7 @@ Progress: [████░░░░░░] 40%
 | Phase 05 P02 | 15 min | 3 tasks | 12 files |
 | Phase 05 P03 | 20 min | 3 tasks | 11 files |
 | Phase 05 P04 | 25 min | 3 tasks | 10 files |
+| Phase 05 P05 | 35 min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -133,6 +134,7 @@ Recent decisions affecting current work:
 - [Phase 05]: 05-02: stock ATR cache stays shared; brain.store reader moved with its writer to TENANT_DIR — Market data is the same for everyone; a subscriber must never train on Richard's journal
 - [Phase 05]: 05-03: crypto market data (candles, spread/funding samples, contract list) stays shared via crypto.config.CRYPTO_SHARED; CRYPTO_MEMORY now means the subscriber's home
 - [Phase 05]: 05-04: shared market-data writers are gated in code on SHARED_READ_ONLY (not by .env toggles); a frozen leak guard keeps per-subscriber files out of memory/
+- [Phase 05]: 05-05: size ceiling lives in tenant.json (operator-only); enforced on write (plain 400) and read (clamp in get_lots_per_trade and crypto_settings); no tenant.json = exact no-op; no new lock
 
 ### Pending Todos
 
@@ -154,6 +156,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-17T04:00:22.712Z
-Stopped at: Completed 05-04-PLAN.md
+Last session: 2026-10-17T04:14:45.531Z
+Stopped at: Completed 05-05-PLAN.md
 Resume file: None
