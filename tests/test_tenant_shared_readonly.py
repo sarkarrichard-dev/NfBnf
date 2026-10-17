@@ -7,6 +7,15 @@ Writer tests run in-process on tmp paths; nothing here touches the real memory/ 
 
 from __future__ import annotations
 
+import sys
+import types
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from _tenant_worker import run
 
@@ -98,3 +107,90 @@ def test_subscriber_instance_cannot_turn_the_recorders_back_on(tmp_path):
     )
     assert r == {"log": True, "spreads": True}
 
+
+
+def _frame(tz, start=datetime(2026, 6, 3, 9, 15)):
+    return pd.DataFrame(
+        [
+            {
+                "datetime": (start + timedelta(minutes=5 * i)).replace(tzinfo=tz),
+                "open": 100 + i,
+                "high": 101 + i,
+                "low": 99 + i,
+                "close": 100.5 + i,
+                "volume": 100,
+            }
+            for i in range(5)
+        ]
+    )
+
+
+def test_candle_cache_writes_nothing_in_a_subscriber_instance(tmp_path, monkeypatch):
+    from index_ai import candle_cache
+
+    root = tmp_path / "candles"
+    monkeypatch.setattr(candle_cache, "CACHE_ROOT", root)
+    monkeypatch.setattr(candle_cache, "META_PATH", root / "meta.json")
+    frame = _frame(ZoneInfo("Asia/Kolkata"))
+
+    monkeypatch.setattr(candle_cache, "SHARED_READ_ONLY", True)
+    assert candle_cache.save_session_day("NIFTY", "5", date(2026, 6, 3), frame) == 0
+    candle_cache._touch_meta("NIFTY", "5", {"2026-06-03": 5})
+    assert not root.exists()
+
+    monkeypatch.setattr(candle_cache, "SHARED_READ_ONLY", False)  # control
+    assert candle_cache.save_session_day("NIFTY", "5", date(2026, 6, 3), frame) == 5
+    candle_cache._touch_meta("NIFTY", "5", {"2026-06-03": 5})
+    assert (root / "meta.json").is_file()
+
+
+def test_crypto_candle_cache_writes_nothing_in_a_subscriber_instance(tmp_path, monkeypatch):
+    from crypto import candle_cache
+
+    root = tmp_path / "crypto_candles"
+    monkeypatch.setattr(candle_cache, "CACHE_ROOT", root)
+    frame = _frame(timezone.utc)
+
+    monkeypatch.setattr(candle_cache, "SHARED_READ_ONLY", True)
+    assert candle_cache.save_days("BTCUSD", "5m", frame) == 0
+    assert not root.exists()
+
+    monkeypatch.setattr(candle_cache, "SHARED_READ_ONLY", False)  # control
+    assert candle_cache.save_days("BTCUSD", "5m", frame) == 5
+    assert root.exists()
+
+
+def test_backup_refuses_in_a_subscriber_instance(monkeypatch):
+    from index_ai import cloud_backup
+
+    class _Boom(types.ModuleType):
+        def client(self, *a, **k):
+            pytest.fail("a subscriber instance must never open an S3 client")
+
+    monkeypatch.setitem(sys.modules, "boto3", _Boom("boto3"))
+    monkeypatch.setenv("ENABLE_S3_BACKUP", "true")
+    monkeypatch.setenv("S3_BACKUP_BUCKET", "x")
+    monkeypatch.setattr(cloud_backup, "SHARED_READ_ONLY", True)
+    out = cloud_backup.run_backup()
+    assert out["uploaded"] == 0 and "extra subscriber" in out["skipped"]
+
+
+def test_outlook_refresh_refused_in_a_subscriber_instance(tmp_path, monkeypatch):
+    from investing.api import router
+    from investing.outlook import api as outlook_api
+    from investing.outlook.store import Store
+
+    st = Store(tmp_path / "api.sqlite")
+    monkeypatch.setattr(outlook_api, "_store", lambda: st)
+    monkeypatch.setattr(outlook_api, "_sources", lambda: [])
+    monkeypatch.setattr(outlook_api, "_brain", lambda: (None, "rules"))
+    monkeypatch.setattr(outlook_api, "SHARED_READ_ONLY", True)
+    monkeypatch.setattr(outlook_api, "_beat", lambda: pytest.fail("no refresh in a subscriber"))
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+
+    r = client.post("/api/investing/outlook/beat")
+    assert r.status_code == 409
+    assert r.json()["detail"] == "The market outlook is refreshed by the main instance only."
+    assert client.get("/api/investing/outlook/health").status_code == 200  # reads stay open

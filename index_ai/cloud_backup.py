@@ -32,7 +32,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from index_ai.config import MEMORY_DIR
+from index_ai.config import MEMORY_DIR, SHARED_READ_ONLY
 from index_ai.market_clock import now_ist
 
 # memory-relative globs that are worth keeping. SQLite files are handled
@@ -96,6 +96,8 @@ def run_backup() -> dict[str, Any]:
     """Best-effort. Never raises — the caller is a post-close housekeeping step."""
     out: dict[str, Any] = {"at": now_ist().isoformat(timespec="seconds"), "uploaded": 0}
 
+    if SHARED_READ_ONLY:  # would upload the shared folder, which holds the main instance's journals
+        return {**out, "skipped": "backups for an extra subscriber's folder come with the cloud set-up"}
     if not backup_enabled():
         return {**out, "skipped": "ENABLE_S3_BACKUP is off"}
     bucket = _bucket()

@@ -10,6 +10,8 @@ import threading
 
 from fastapi import APIRouter, HTTPException
 
+from index_ai.config import SHARED_READ_ONLY
+
 router = APIRouter(prefix="/outlook")
 _beat_lock = threading.Lock()
 
@@ -97,6 +99,8 @@ async def outlook_items(limit: int = 40) -> dict:
 @router.post("/beat")
 async def outlook_beat() -> dict:
     """Run one heartbeat now (feeds → brain → signals). Safe to press repeatedly; overlapping runs are refused."""
+    if SHARED_READ_ONLY:  # no per-subscriber LLM spend: the main instance refreshes the shared Outlook
+        raise HTTPException(409, "The market outlook is refreshed by the main instance only.")
     try:
         return await asyncio.to_thread(_beat)
     except RuntimeError as exc:

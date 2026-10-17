@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from index_ai.config import MEMORY_DIR, candle_interval_minutes
+from index_ai.config import MEMORY_DIR, SHARED_READ_ONLY, candle_interval_minutes
 from index_ai.dhan import DhanClient, chart_response_to_frame
 from index_ai.instruments import configured_index_keys, get_instrument
 
@@ -74,6 +74,8 @@ def to_ist_session_frame(frame: pd.DataFrame) -> pd.DataFrame:
 
 def save_session_day(instrument_key: str, interval: str, day: date, frame: pd.DataFrame) -> int:
     """Upsert one session day to CSV; returns rows stored."""
+    if SHARED_READ_ONLY:  # a subscriber reads the main instance's cache, never writes it
+        return 0
     if frame.empty:
         return 0
     day_frame = _normalize_frame(frame)
@@ -199,6 +201,8 @@ def sync_all_configured(client: DhanClient, *, interval: str | None = None) -> l
 
 
 def _touch_meta(instrument_key: str, interval: str, counts: dict[str, int]) -> None:
+    if SHARED_READ_ONLY:
+        return
     CACHE_ROOT.mkdir(parents=True, exist_ok=True)
     meta: dict[str, Any] = {}
     if META_PATH.exists():

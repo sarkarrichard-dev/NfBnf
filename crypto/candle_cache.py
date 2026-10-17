@@ -23,6 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 from crypto.config import CRYPTO_SHARED
+from index_ai.config import SHARED_READ_ONLY
 from crypto.delta.client import DeltaClient
 
 _log = logging.getLogger(__name__)
@@ -61,6 +62,8 @@ def save_days(symbol: str, resolution: str, frame: pd.DataFrame) -> int:
     blind overwrite here would delete those already-cached hours; merging
     with whatever's already on disk (dedup on datetime, keep the new value
     on a clash) is what makes a partial re-fetch safe to upsert."""
+    if SHARED_READ_ONLY:  # shared cache: even a backtest script run in a subscriber home must not write it
+        return 0
     if frame.empty:
         return 0
     work = _normalize(frame)
