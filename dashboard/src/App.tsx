@@ -89,7 +89,7 @@ const StrategiesPage = lazy(() =>
 type StatusResponse = {
   trading_mode: string
   kill_switch?: { active?: boolean; reasons?: string[] }
-  policy?: { lots_per_trade?: number; order_quantities?: Record<string, number> }
+  policy?: { lots_per_trade?: number; lots_max?: number; order_quantities?: Record<string, number> }
   market?: { message?: string; now_ist?: string; is_open?: boolean; phase?: string }
   strategy?: Record<string, unknown>
   dhan_ready?: boolean
@@ -264,6 +264,7 @@ function App() {
             <ExecutionPanel
               tradingMode={status.data?.trading_mode}
               lotsPerTrade={status.data?.policy?.lots_per_trade}
+              lotsMax={status.data?.policy?.lots_max}
               orderQuantities={status.data?.policy?.order_quantities}
               liveSummary={dashboard.analytics?.live_summary}
               paperSummary={dashboard.analytics?.paper_summary}

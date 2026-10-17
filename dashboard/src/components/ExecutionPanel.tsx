@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { cn } from '../lib/cn'
 import { money } from '../lib/pnl'
 import { fx } from '../lib/theme'
+import { useSetPaused, useTenant } from '../hooks/useTenant'
 import { Button } from './ui/Button'
 
 type Gate = { title?: string; detail?: string; ok?: boolean }
@@ -12,6 +13,7 @@ type Gate = { title?: string; detail?: string; ok?: boolean }
 type Props = {
   tradingMode?: string
   lotsPerTrade?: number
+  lotsMax?: number
   orderQuantities?: Record<string, number>
   liveSummary?: { open?: number; realized_pnl?: number; open_mtm?: number }
   paperSummary?: { open?: number; realized_pnl?: number; open_mtm?: number }
@@ -24,6 +26,7 @@ const ARM_PHRASE = 'ARM LIVE ORDERS'
 export const ExecutionPanel = memo(function ExecutionPanel({
   tradingMode,
   lotsPerTrade = 1,
+  lotsMax = 10,
   orderQuantities,
   liveSummary,
   paperSummary,
@@ -31,6 +34,12 @@ export const ExecutionPanel = memo(function ExecutionPanel({
   liveArmed = false,
 }: Props) {
   const qc = useQueryClient()
+  const tenant = useTenant()
+  const setPaused = useSetPaused()
+  const paused = tenant.data?.paused ?? false
+  const exposure = tenant.data?.exposure
+  const accountMax = tenant.data?.limits.max_lots ?? null
+  const lotWord = (n: number) => (n === 1 ? 'lot' : 'lots')
 
   // Patch the cached /api/status straight from each mutation's response instead
   // of invalidating it. Invalidation forced a full ~250ms status refetch on the
@@ -113,7 +122,7 @@ export const ExecutionPanel = memo(function ExecutionPanel({
   }
 
   const bumpLots = (delta: number) => {
-    const next = Math.min(10, Math.max(1, lotsPerTrade + delta))
+    const next = Math.min(lotsMax, Math.max(1, lotsPerTrade + delta))
     if (next === lotsPerTrade || adjustLots.isPending) return
     adjustLots.mutate(next)
   }
@@ -173,6 +182,46 @@ export const ExecutionPanel = memo(function ExecutionPanel({
           ) : null}
         </div>
 
+        {/* Pause / resume new automated trades */}
+        <div>
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">
+            Automated trading
+          </p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!paused}
+            aria-label="Pause or resume my automated trading"
+            disabled={setPaused.isPending || !tenant.data}
+            onClick={() => setPaused.mutate(!paused)}
+            className={cn(
+              'relative flex h-9 w-[164px] items-center rounded-full border p-1 text-xs font-semibold transition-colors',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--acc)]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--ground)]',
+              'disabled:cursor-not-allowed disabled:opacity-70',
+              paused
+                ? 'border-[var(--acc)]/50 bg-[var(--acc)]/10'
+                : 'border-[var(--hair)] bg-white/[0.03]',
+            )}
+          >
+            <span
+              className={cn(
+                'absolute z-10 flex h-7 w-[76px] items-center justify-center rounded-full shadow transition-transform duration-200 ease-out motion-reduce:transition-none',
+                paused
+                  ? 'translate-x-[80px] bg-[var(--acc)] text-[var(--acc-ink)]'
+                  : 'translate-x-0 bg-slate-200 text-slate-900',
+              )}
+            >
+              {paused ? 'PAUSED' : 'ON'}
+            </span>
+            <span className="z-0 flex-1 text-center text-slate-400">On</span>
+            <span className="z-0 flex-1 text-center text-slate-400">Paused</span>
+          </button>
+          <p className="mt-1.5 max-w-[220px] text-xs text-slate-500">
+            Pausing stops new automated trades. Open trades keep their stops, and you can still
+            close them yourself.
+          </p>
+        </div>
+
         {/* Lots stepper */}
         <div>
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-400">
@@ -202,7 +251,7 @@ export const ExecutionPanel = memo(function ExecutionPanel({
             </strong>
             <Button
               aria-label="Increase lots per trade"
-              disabled={lotsPerTrade >= 10 || adjustLots.isPending}
+              disabled={lotsPerTrade >= lotsMax || adjustLots.isPending}
               onClick={() => bumpLots(1)}
             >
               +
@@ -213,6 +262,20 @@ export const ExecutionPanel = memo(function ExecutionPanel({
               {Object.entries(orderQuantities)
                 .map(([k, v]) => `${k} ${v} qty`)
                 .join(' · ')}
+            </p>
+          ) : null}
+          {exposure?.configured_lots != null &&
+          exposure.effective_lots != null &&
+          exposure.effective_lots < exposure.configured_lots ? (
+            <p className="mt-1 text-xs text-[var(--warn)]">
+              Today: <span className="font-mono tabular-nums">{exposure.effective_lots}</span>{' '}
+              {lotWord(exposure.effective_lots)} per trade — see the notice at the top.
+            </p>
+          ) : null}
+          {accountMax !== null ? (
+            <p className="mt-1 text-xs text-slate-500">
+              Your account allows up to <span className="font-mono tabular-nums">{accountMax}</span>{' '}
+              {lotWord(accountMax)} per trade.
             </p>
           ) : null}
         </div>
