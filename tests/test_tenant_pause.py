@@ -209,3 +209,117 @@ def test_pause_routes_need_the_dashboard_password(tmp_path):
     )
     assert r.returncode == 0, r.stderr[-2000:]
     assert not (home / "pause.json").exists()  # the unauthenticated POST changed nothing
+
+
+# --------------------------------------------------------------------------- futures / commodities lanes
+
+
+def _two_session_frame():
+    """~33 hours of 5m bars: always two dated sessions, no real clock involved."""
+    import numpy as np
+    import pandas as pd
+
+    n = 400
+    c = 6000.0 + np.linspace(0, 40, n)
+    return pd.DataFrame(
+        {
+            "datetime": pd.date_range("2026-10-13 09:00", periods=n, freq="5min"),
+            "open": c,
+            "high": c + 2,
+            "low": c - 2,
+            "close": c,
+            "volume": [50.0] * n,
+        }
+    )
+
+
+def _journal_rows(path) -> list[str]:
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def _futures_lane(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    from index_ai.strategies.futures import paper
+    from index_ai.strategies.futures.engine import LONG, TrendRead
+
+    frame = _two_session_frame()
+    monkeypatch.setattr(paper, "STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr(paper, "JOURNAL_PATH", tmp_path / "j.jsonl")
+    monkeypatch.setattr(paper, "_fetch", lambda client, key, interval, days=6: frame)
+    # a fixed Wednesday 10:30 IST: inside the entry window whatever day the test runs
+    monkeypatch.setattr(paper, "now_ist", lambda: datetime(2026, 10, 14, 10, 30))
+    price = float(frame["close"].iloc[-1])
+    monkeypatch.setattr(
+        paper, "trend_read", lambda *a, **k: TrendRead(LONG, price, 1, 1, 1, price - 10, "forced")
+    )
+    monkeypatch.setattr(paper, "entry_trigger", lambda *a, **k: (True, "test"))
+    monkeypatch.setattr(paper, "_brain_check", lambda *a, **k: {"allowed": True, "reason": "test"})
+    return paper
+
+
+def test_futures_paused_blocks_entry_but_exits_still_run(tmp_path, monkeypatch):
+    paper = _futures_lane(tmp_path, monkeypatch)
+
+    tenant.set_paused(False)  # control: the same setup opens a position when not paused
+    out = paper.tick(object(), "NIFTY", {})
+    assert out["event"] == "entry"
+
+    tenant.set_paused(True)
+    out = paper.tick(object(), "NIFTY", {})
+    assert out.get("reason") == "paused by you" and "position" not in out
+
+    # an already-open position is still managed while paused
+    monkeypatch.setattr(paper, "update_price_trail", lambda *a, **k: True)
+    pos = {"dir": "LONG", "entry": 24000.0, "entry_time": "t0", "peak": 24000.0, "stop": 23950.0}
+    state = {"NIFTY": {"position": pos}}
+    out = paper.tick(object(), "NIFTY", state)
+    assert out["event"] == "exit"
+    assert state["NIFTY"]["position"] is None
+    assert len(_journal_rows(tmp_path / "j.jsonl")) == 1
+
+
+def test_commodities_paused_blocks_entry_but_exits_still_run(tmp_path, monkeypatch):
+    from commodities import lanes
+    from commodities.instruments import BY_KEY
+    from index_ai import notify
+    from index_ai.strategies.futures.engine import LONG, TrendRead
+
+    frame = _two_session_frame()
+    price = float(frame["close"].iloc[-1])
+    monkeypatch.setattr(lanes, "STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr(lanes, "JOURNAL_PATH", tmp_path / "j.jsonl")
+    monkeypatch.setattr(lanes, "_fetch", lambda client, spec, sid, interval: frame)
+    monkeypatch.setattr(lanes, "atr_scaled_spec", lambda spec, sid, client: spec)
+    monkeypatch.setattr(
+        lanes, "trend_read", lambda *a, **k: TrendRead(LONG, price, 1, 1, 1, price - 10, "forced")
+    )
+    monkeypatch.setattr(lanes, "entry_trigger", lambda *a, **k: (True, "forced"))
+    monkeypatch.setattr(lanes, "entries_open", lambda *a, **k: True)
+    monkeypatch.setattr(lanes, "past_squareoff", lambda *a, **k: False)
+    monkeypatch.setattr(notify, "send", lambda *a, **k: None)  # nothing real is ever sent
+    spec, s = BY_KEY["GOLDM"], lanes.commodity_settings()
+
+    tenant.set_paused(False)  # control
+    ev = lanes.tick(object(), spec, 1, s, {}, 0)
+    assert ev["event"] == "entry"
+
+    tenant.set_paused(True)
+    ev = lanes.tick(object(), spec, 1, s, {}, 0)
+    assert ev.get("reason") == "paused by you" and "position" not in ev
+
+    monkeypatch.setattr(lanes, "_manage", lambda *a, **k: "stop")
+    pos = {
+        "instrument": "GOLDM",
+        "dir": "LONG",
+        "entry": price,
+        "entry_time": "t0",
+        "day": "2026-10-14",
+        "peak": price,
+        "stop": price - 20,
+    }
+    state = {"GOLDM": {"position": pos}}
+    ev = lanes.tick(object(), spec, 1, s, state, 1)
+    assert ev["event"] == "exit"
+    assert state["GOLDM"]["position"] is None
+    assert len(_journal_rows(tmp_path / "j.jsonl")) == 1
