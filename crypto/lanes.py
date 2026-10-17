@@ -19,7 +19,7 @@ from typing import Any
 import pandas as pd
 
 from crypto import charges, executor, journal
-from index_ai import notify
+from index_ai import notify, tenant
 from crypto.charges import round_trip_cost_usd
 from crypto.config import crypto_settings
 from crypto.delta import market_data, products
@@ -451,7 +451,10 @@ def _scan(s, client: DeltaClient | None) -> list[dict[str, Any]]:
     ny_date = ny_session_date(s.ny_start, s.ny_end)
     # new entries fire only inside the lane window (default 17:00-05:30 IST);
     # the daytime belongs to the Indian lanes. Exits / hold-cap run regardless.
-    entries_open = in_crypto_session(s.session_start, s.session_end, now_utc)
+    # A subscriber's pause (D-03) reuses the same "window closed" path below: nothing new
+    # opens, but exits, the max-hold close and stops keep running.
+    paused = tenant.paused()
+    entries_open = in_crypto_session(s.session_start, s.session_end, now_utc) and not paused
     events: list[dict[str, Any]] = []
 
     live = s.live_orders_enabled
@@ -520,7 +523,9 @@ def _scan(s, client: DeltaClient | None) -> list[dict[str, Any]]:
                         "strategy": strat,
                         "asset": sym,
                         "event": "wait",
-                        "reason": f"outside crypto session {s.session_start}-{s.session_end} IST",
+                        "reason": "paused by you"
+                        if paused
+                        else f"outside crypto session {s.session_start}-{s.session_end} IST",
                     }
                 )
                 continue
@@ -640,7 +645,7 @@ def _scan(s, client: DeltaClient | None) -> list[dict[str, Any]]:
                             "strategy": strat,
                             "asset": sym,
                             "event": "wait",
-                            "reason": "outside crypto session",
+                            "reason": "paused by you" if paused else "outside crypto session",
                         }
                     )
                     action = "wait"
@@ -1476,7 +1481,9 @@ def _close_option_lane_manual(key, strat, slot, pos, st, client) -> dict[str, An
     journal.save_state(st)  # persist the close before journalling it
     if not mod._already_journalled(row["exit_id"]):
         journal.journal(row)
-        (notify.crypto_straddle_closed if mod is btc_straddle else notify.crypto_strangle_closed)(row)
+        (notify.crypto_straddle_closed if mod is btc_straddle else notify.crypto_strangle_closed)(
+            row
+        )
     return {"ok": True, "trade": row}
 
 
