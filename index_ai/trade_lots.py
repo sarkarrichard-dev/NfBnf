@@ -127,7 +127,10 @@ def stamp_option_quantities(option: dict[str, Any], instrument: IndexInstrument)
 
 
 def lots_settings_summary() -> dict[str, Any]:
+    from index_ai.risk_manager import india_lots  # lazy: same import order_quantity uses
+
     lots = get_lots_per_trade()
+    effective = india_lots(lots)  # what a new order really uses today
     lim = tenant.limits()
     per_index: dict[str, dict[str, int | str]] = {}
     for key in configured_index_keys():  # paused indices drop out of the UI qty line
@@ -137,9 +140,12 @@ def lots_settings_summary() -> dict[str, Any]:
             "units_per_lot": int(inst.lot_size),
             "lots_per_trade": lots,
             "order_quantity": qty,
+            "effective_order_quantity": int(inst.lot_size) * effective,
         }
     return {
         "lots_per_trade": lots,
+        "effective_lots": effective,
+        "lots_reduced": effective < lots,
         "min_lots": MIN_LOTS_PER_TRADE,
         "max_lots": lots_cap(),
         "account_max_lots": lim["max_lots"],
