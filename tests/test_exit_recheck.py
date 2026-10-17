@@ -31,6 +31,16 @@ INDEXES = ("NIFTY", "BANKNIFTY", "SENSEX")
 SELL_ACTION = "SELL_BEAR_CALL_SPREAD"
 
 
+
+@pytest.fixture(autouse=True)
+def _pin_sell_widths(monkeypatch):
+    """These tests are about the logic, with fixtures built for the original 40/100/130 sell
+    widths; the live widths were widened 1.5x on 2026-10-17 (see credit_spread.SELL_TRAIL_POINTS)."""
+    from index_ai.strategies import credit_spread
+
+    for k, v in {"NIFTY": 40.0, "BANKNIFTY": 100.0, "SENSEX": 130.0}.items():
+        monkeypatch.setitem(credit_spread.SELL_TRAIL_POINTS, k, v)
+
 def _sell_meta(inst: str, pts: float | None = None) -> dict:
     return {"it_points": SELL_TRAIL_POINTS[inst] if pts is None else pts}
 

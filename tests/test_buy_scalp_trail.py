@@ -30,10 +30,13 @@ def test_nifty_call_stop_starts_25_below_and_follows_one_for_one():
     assert ev["should_exit"]
 
 
-def test_put_mirrors_and_banknifty_uses_55():
+def test_put_mirrors_and_widths_are_25_82_120():
     t = _buy(action="BUY_PUT")
     assert _step(t, 23400)["trail"]["stop_index_price"] == 23425
-    assert get_instrument("BANKNIFTY").trail_distance_points == 55.0
+    # BANKNIFTY and SENSEX were widened 1.5x on 2026-10-17 (Richard approved); NIFTY stays 25
+    assert get_instrument("NIFTY").trail_distance_points == 25.0
+    assert get_instrument("BANKNIFTY").trail_distance_points == 82.0
+    assert get_instrument("SENSEX").trail_distance_points == 120.0
 
 
 def test_option_price_trail_no_longer_closes_buys_early():

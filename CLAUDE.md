@@ -68,10 +68,12 @@ tick-driven stop triggering (`on_index_tick`, needs `ENABLE_TICK_FEED=true`).
 
 - **Trailing stops are now index-point-based, not percent-of-premium**
   (Richard, 2026-09-24/28): the stop starts a fixed number of index points
-  from entry and moves 1:1 with the index. Buys: NIFTY 25 / BANKNIFTY 55 /
-  SENSEX 80 (`instruments._buy_scalp_trail`, activation 0 — scalp, no wide
-  initial stop). Sells: NIFTY 40 / BANKNIFTY 100 / SENSEX 130
-  (`credit_spread.SELL_TRAIL_POINTS`). The old percent-of-premium trail was
+  from entry and moves 1:1 with the index. Buys: NIFTY 25 / BANKNIFTY 82 /
+  SENSEX 120 (`instruments._buy_scalp_trail`, activation 0 — scalp, no wide
+  initial stop). Sells: NIFTY 60 / BANKNIFTY 150 / SENSEX 195
+  (`credit_spread.SELL_TRAIL_POINTS`). **Widened 2026-10-17 with Richard's
+  approval** (was buys 25/55/80, sells 40/100/130): strategy-lab replay on real
+  prices + the live sell shadows both showed the tighter stops losing money. The old percent-of-premium trail was
   deleted in Phase 3 (2026-10) — the 1:1 index trail is the only trailing stop
   for both lanes.
   Crypto has its own separate point trail, `crypto/strategies/trailing.py`

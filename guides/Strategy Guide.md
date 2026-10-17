@@ -171,9 +171,9 @@ There is one trailing-stop rule, used by both option buying and credit-spread se
 
 | Index | Buy (option buying) | Sell (credit spreads) |
 |-------|---------------------|-----------------------|
-| NIFTY | 25 index points | 40 index points |
-| BANKNIFTY | 55 index points | 100 index points |
-| SENSEX | 80 index points | 130 index points |
+| NIFTY | 25 index points | 60 index points |
+| BANKNIFTY | 82 index points | 150 index points |
+| SENSEX | 120 index points | 195 index points |
 
 The buy numbers are `instruments._buy_scalp_trail` and the sell numbers are `SELL_TRAIL_POINTS` in `credit_spread.py`. The SENSEX numbers are the NIFTY numbers scaled up for the bigger index, not numbers Richard picked himself.
 

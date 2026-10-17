@@ -54,7 +54,10 @@ def _buy_scalp_trail(points: float) -> dict[str, float]:
     trade's favour -- a 1:1 trail from the first tick, no wide initial stop,
     no waiting to arm. NIFTY 25 and BANKNIFTY 55 are the middle of his 20-30 /
     50-60 ranges; SENSEX 80 is NIFTY's 25 scaled by index size (~3.2x), not
-    his own number. Only the buy lane reads these (credit spreads use their
+    his own number. 2026-10-17 (Richard approved): BANKNIFTY widened to 82 and
+    SENSEX to 120 (1.5x) because 15 of 38 buys were stopped out inside 5 minutes
+    and the lab's replay on real prices showed +Rs 3.0k (BANKNIFTY) and +Rs 2.2k
+    (SENSEX); NIFTY stays 25 (the replay said a wider NIFTY stop loses). Only the buy lane reads these (credit spreads use their
     own 1:1 index trail, credit_spread.SELL_TRAIL_POINTS)."""
     return {
         "trail_activation_points": 0.0,
@@ -112,7 +115,7 @@ def instruments() -> dict[str, IndexInstrument]:
             option_segment="NSE_FNO",
             strike_step=100,
             lot_size=market_lot_size("BANKNIFTY"),
-            **_buy_scalp_trail(55.0),
+            **_buy_scalp_trail(82.0),
         ),
         "SENSEX": IndexInstrument(
             key="SENSEX",
@@ -123,7 +126,7 @@ def instruments() -> dict[str, IndexInstrument]:
             option_segment="BSE_FNO",
             strike_step=100,
             lot_size=market_lot_size("SENSEX"),
-            **_buy_scalp_trail(80.0),
+            **_buy_scalp_trail(120.0),
         ),
     }
 

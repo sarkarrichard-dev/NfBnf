@@ -253,14 +253,14 @@ def _walk(trade: dict, prices: list[float]) -> dict:
     return r
 
 
-def test_sell_index_trail_starts_40_below_and_follows_one_for_one() -> None:
+def test_sell_index_trail_starts_60_below_and_follows_one_for_one() -> None:
     t = _nifty_bull_put()
     r = _walk(t, [24050.0])
-    assert r["trail"]["it_stop"] == 24010.0 and not r["should_exit"]
-    r = _walk(t, [24120.0, 24100.0])  # best 24120 -> stop 24080, pullback holds
-    assert r["trail"]["it_stop"] == 24080.0 and not r["should_exit"]
-    r = _walk(t, [24079.0])
-    assert r["should_exit"] and "Index trail" in r["exit_reason"] and "+30 pts" in r["exit_reason"]
+    assert r["trail"]["it_stop"] == 23990.0 and not r["should_exit"]
+    r = _walk(t, [24150.0, 24130.0])  # best 24150 -> stop 24090, pullback holds
+    assert r["trail"]["it_stop"] == 24090.0 and not r["should_exit"]
+    r = _walk(t, [24089.0])
+    assert r["should_exit"] and "Index trail" in r["exit_reason"] and "+40 pts" in r["exit_reason"]
 
 
 def test_sell_index_trail_is_the_exit_not_the_old_rupee_target() -> None:
@@ -269,15 +269,15 @@ def test_sell_index_trail_is_the_exit_not_the_old_rupee_target() -> None:
     assert not r["should_exit"]
 
 
-def test_banknifty_bear_call_mirrors_with_100_points() -> None:
+def test_banknifty_bear_call_mirrors_with_150_points() -> None:
     opt = _bn_bear_call(short_now=300.0)
     r = evaluate_credit_open_trade(_bn_trade(opt), 57900.0, _dummy_risk())
-    assert r["trail"]["it_stop"] == 58000.0
+    assert r["trail"]["it_stop"] == 58050.0
     opt["trail_meta"] = r["trail"]
     r = evaluate_credit_open_trade(_bn_trade(opt), 57750.0, _dummy_risk())  # falls 150: good
-    assert r["trail"]["it_stop"] == 57850.0 and not r["should_exit"]
+    assert r["trail"]["it_stop"] == 57900.0 and not r["should_exit"]
     opt["trail_meta"] = r["trail"]
-    r = evaluate_credit_open_trade(_bn_trade(opt), 57851.0, _dummy_risk())
+    r = evaluate_credit_open_trade(_bn_trade(opt), 57901.0, _dummy_risk())
     assert r["should_exit"]
 
 

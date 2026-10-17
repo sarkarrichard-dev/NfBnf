@@ -342,8 +342,13 @@ def format_legs_summary(legs: list[dict[str, Any]]) -> list[dict[str, str]]:
 
 # Index points the sell-side stop sits behind the best index price, 1:1
 # (Richard, 2026-09-24: NIFTY 40, BANKNIFTY 100; SENSEX 130 = NIFTY scaled by
-# index size, not his own number).
-SELL_TRAIL_POINTS = {"NIFTY": 40.0, "BANKNIFTY": 100.0, "SENSEX": 130.0}
+# index size, not his own number). WIDENED 1.5x on 2026-10-17 with Richard's
+# approval, to NIFTY 60 / BANKNIFTY 150 / SENSEX 195: the strategy lab's replay
+# on real recorded prices (19 sessions, after real charges) turned the sell lane
+# from about -Rs 0.3k to +Rs 16k at 1.5x, and the live shadow stops (sell_shadow,
+# 19 paired trades) agreed (+Rs 2.4k at 1.5x, +Rs 8k at 3x). The shadows keep
+# testing 3x and hold-to-close against the ORIGINAL 40/100/130 reference.
+SELL_TRAIL_POINTS = {"NIFTY": 60.0, "BANKNIFTY": 150.0, "SENSEX": 195.0}
 
 
 def evaluate_credit_open_trade(

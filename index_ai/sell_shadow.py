@@ -25,6 +25,8 @@ _LOCK = threading.Lock()
 _live: dict[str, list[dict[str, Any]]] = {}  # instrument -> open shadows (in memory, hot path)
 _loaded = False
 _DIRECTION = {"SELL_BULL_PUT_SPREAD": 1, "SELL_BEAR_CALL_SPREAD": -1}
+# the ORIGINAL live widths, kept as the fixed reference of this experiment: the live sell stop
+# became 1.5x of these on 2026-10-17, so the 1.5x shadow now equals the real stop
 LIVE_TRAIL = {"NIFTY": 40.0, "BANKNIFTY": 100.0, "SENSEX": 130.0}
 
 
