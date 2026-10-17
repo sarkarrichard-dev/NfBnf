@@ -135,6 +135,8 @@ def _post_config(body, raw=False):
 
 def test_margin_endpoint_validation(monkeypatch):
     saved: dict = {}
+    # the endpoint looks up the machine's public IP: never do that from a test
+    monkeypatch.setattr("index_ai.dhan_network.fetch_public_ips", lambda *a, **k: {})
     monkeypatch.setattr("index_ai.config.update_env_values", lambda v: saved.update(v))
     _limit(max_margin=50)
     r = _post_config({"margin_per_position_usd": 60})

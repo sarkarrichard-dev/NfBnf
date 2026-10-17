@@ -37,6 +37,10 @@ def _perp_world(monkeypatch, tmp_path):
     contract = Contract("BTCUSD", 27, 0.001, 0.5, 1, 100)
     monkeypatch.setattr(lanes.products, "all_contracts", lambda client=None: {"BTCUSD": contract})
     monkeypatch.setattr(lanes.charges, "sample_spread", lambda *a, **k: None)
+    # no real network and no writes to the live funding samples (found by the isolation review)
+    monkeypatch.setattr(lanes.charges, "sample_funding_rate", lambda *a, **k: None)
+    monkeypatch.setattr(lanes.market_data, "ticker", lambda *a, **k: {"mark_price": 60500.0})
+    monkeypatch.setattr("crypto.charges._FUNDING_SAMPLES_PATH", tmp_path / "no_funding.jsonl")
     monkeypatch.setattr(lanes.market_data, "depth", lambda *a, **k: {})
     fr = pd.DataFrame(
         {

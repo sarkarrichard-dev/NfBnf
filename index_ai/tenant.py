@@ -39,9 +39,9 @@ _LIMIT_UNREADABLE = (
 
 def _read_object(path: Any) -> dict[str, Any] | None:
     """The file's JSON object, or None when it is absent. Raises ValueError if unreadable."""
-    if not path.exists():
-        return None
     try:
+        if not path.exists():
+            return None
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ValueError(str(exc)) from exc

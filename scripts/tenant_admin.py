@@ -44,7 +44,10 @@ from index_ai.trade_lots import MAX_LOTS_PER_TRADE, MIN_LOTS_PER_TRADE
 # --copy-strategy-from copies strategy settings only. Anything that is a secret, a broker or
 # messaging setting, an arming/mode switch or a size is left out, so a new subscriber starts
 # in Paper mode at the default size and the operator decides the rest.
-_DENY_CONTAINS = ("TOKEN", "SECRET", "PASSWORD", "API_KEY", "CLIENT_ID", "TOTP")
+_DENY_CONTAINS = (
+    "TOKEN", "SECRET", "PASSWORD", "API_KEY", "CLIENT_ID", "TOTP",
+    "SIZE_BTC", "LEVERAGE", "MAX_DAILY_LOSS", "MAX_CONCURRENT", "MAX_OPEN_TOTAL", "COMMODITY_LOTS",
+)
 _DENY_PREFIXES = (
     "DHAN_", "DELTA_", "TELEGRAM_", "AWS_", "S3_", "HF_",
     "DASHBOARD_", "ADMIN_", "WORKER_", "TENANT_", "PUBLIC_",
