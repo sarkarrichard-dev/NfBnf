@@ -183,7 +183,7 @@ Plans:
   3. Subscriber can pause their own account's automated trading without affecting any other subscriber's trading
   4. When a subscriber's risk gate tightens their exposure, that subscriber sees the tightened state plainly on their own dashboard rather than it being applied silently
 
-**Plans**: 8/10 plans executed
+**Plans**: 9/10 plans executed
 **UI hint**: yes
 
 Plans:
@@ -209,7 +209,7 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 05-09-PLAN.md — Dashboard: notices on every tab, Automated trading switch, today's real size and the account's lot limit in the Execution panel (ISOL-02, ISOL-03, ISOL-04)
+- [x] 05-09-PLAN.md — Dashboard: notices on every tab, Automated trading switch, today's real size and the account's lot limit in the Execution panel (ISOL-02, ISOL-03, ISOL-04)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
@@ -295,7 +295,7 @@ run in parallel if that's preferred later — flagged here, not assumed.
 | 2. Order Placing & Tracking | 7/7 | Complete    | 2026-10-01 |
 | 3. Exit Optimisation | 6/6 | Complete    | 2026-10-03 |
 | 4. Dashboard UI/UX | 3/3 | Complete    | 2026-10-03 |
-| 5. Tenant Isolation Foundation | 8/10 | In Progress|  |
+| 5. Tenant Isolation Foundation | 9/10 | In Progress|  |
 | 6. Broker Connection & Credential Vault | 0/TBD | Not started | - |
 | 7. Per-Subscriber Trading Safety | 0/TBD | Not started | - |
 | 8. Subscriber Reporting & Notifications | 0/TBD | Not started | - |
