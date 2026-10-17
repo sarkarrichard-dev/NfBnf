@@ -48,7 +48,7 @@ from crypto.delta import options as delta_options
 from crypto.delta.client import DeltaClient
 from crypto.delta.market_data import ticker
 from crypto.session import in_ny_window
-from index_ai import notify
+from index_ai import notify, tenant
 
 logger = logging.getLogger(__name__)
 
@@ -227,6 +227,9 @@ def _scan(s, client: DeltaClient, *, now: datetime) -> list[dict[str, Any]]:
                 "pnl_usd": row["pnl_usd"],
             }
         ]
+
+    if tenant.paused():  # subscriber's pause (D-03): no new straddle; an open one was managed above
+        return [{"strategy": STRATEGY, "asset": ASSET, "event": "wait", "reason": "paused by you"}]
 
     if not in_ny_window(s.btc_straddle_entry_start, s.btc_straddle_entry_end, now):
         return [

@@ -44,7 +44,7 @@ from crypto.config import crypto_settings
 from crypto.delta import options as delta_options
 from crypto.delta.client import DeltaClient
 from crypto.session import IST, in_ny_window
-from index_ai import notify
+from index_ai import notify, tenant
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +195,10 @@ def _scan(s, client: DeltaClient, *, now: datetime) -> list[dict[str, Any]]:
     entered = False
     if not s.btc_strangle_enabled:
         pass
+    elif tenant.paused():  # subscriber's pause (D-03): no new strangle; open legs were managed above
+        events.append(
+            {"strategy": STRATEGY, "asset": ASSET, "event": "wait", "reason": "paused by you"}
+        )
     elif not in_ny_window(s.btc_strangle_entry_start, s.btc_strangle_entry_end, now):
         events.append(
             {
