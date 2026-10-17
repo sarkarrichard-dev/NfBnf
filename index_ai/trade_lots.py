@@ -7,6 +7,7 @@ import threading
 import os
 from typing import Any
 
+from index_ai import tenant
 from index_ai.instruments import (
     IndexInstrument,
     configured_index_keys,
@@ -50,15 +51,33 @@ def _load_stored_lots() -> int | None:
     return None
 
 
+class LotsAboveLimit(ValueError):
+    """A requested lot size above this account's limit; the text is the plain sentence
+    shown to the subscriber."""
+
+
+def lots_cap() -> int:
+    """The biggest lots a new trade may use: the app maximum, or the operator's limit
+    for this account if that is lower."""
+    cap = tenant.limits()["max_lots"]
+    return MAX_LOTS_PER_TRADE if cap is None else min(MAX_LOTS_PER_TRADE, cap)
+
+
 def get_lots_per_trade() -> int:
     stored = _load_stored_lots()
-    if stored is not None:
-        return stored
-    return _default_lots_from_env()
+    value = stored if stored is not None else _default_lots_from_env()
+    # read-side clamp: every order path (order_quantity, the daily loss budget) goes
+    # through here, so a larger value already stored can never size an order
+    return min(value, lots_cap())
 
 
 def set_lots_per_trade(lots: int) -> dict[str, Any]:
     value = _clamp_lots(lots)
+    cap = lots_cap()
+    if value > cap:
+        raise LotsAboveLimit(
+            f"Your account is set up for up to {cap} lot{'s' if cap != 1 else ''} per trade."
+        )
     payload = {"lots_per_trade": value, "updated_at": now_utc()}
     with connect() as db:
         db.execute(
@@ -109,6 +128,7 @@ def stamp_option_quantities(option: dict[str, Any], instrument: IndexInstrument)
 
 def lots_settings_summary() -> dict[str, Any]:
     lots = get_lots_per_trade()
+    lim = tenant.limits()
     per_index: dict[str, dict[str, int | str]] = {}
     for key in configured_index_keys():  # paused indices drop out of the UI qty line
         inst = get_instrument(key)
@@ -121,7 +141,9 @@ def lots_settings_summary() -> dict[str, Any]:
     return {
         "lots_per_trade": lots,
         "min_lots": MIN_LOTS_PER_TRADE,
-        "max_lots": MAX_LOTS_PER_TRADE,
+        "max_lots": lots_cap(),
+        "account_max_lots": lim["max_lots"],
+        "limit_note": lim["problem"],
         "per_index": per_index,
         "label": f"{lots} lot{'s' if lots != 1 else ''}",
     }

@@ -88,7 +88,14 @@ from index_ai.scanner import (
     scanner_status,
     stop_scanner,
 )
-from index_ai.trade_lots import adjust_lots_per_trade, lots_settings_summary, set_lots_per_trade
+from index_ai.trade_lots import (
+    MAX_LOTS_PER_TRADE,
+    MIN_LOTS_PER_TRADE,
+    LotsAboveLimit,
+    adjust_lots_per_trade,
+    lots_settings_summary,
+    set_lots_per_trade,
+)
 from index_ai.exit import close_open_trade
 
 
@@ -1028,27 +1035,52 @@ def is_live_trade_ui(trade: dict[str, Any]) -> bool:
 
 @app.get("/api/settings/lots", include_in_schema=False)
 async def get_lots_settings() -> dict[str, Any]:
-    return lots_settings_summary()
+    # reads SQLite and the limit file -- off the event loop
+    return await asyncio.to_thread(lots_settings_summary)
 
 
 @app.post("/api/settings/lots", include_in_schema=False)
 async def update_lots_settings(
-    payload: dict[str, Any] = Body(default_factory=dict),
+    payload: Any = Body(None),
 ) -> dict[str, Any]:
-    """Set lots per trade (1–10) or adjust with delta (+1 / -1). Re-syncs open journal quantities."""
+    """Set lots per trade (1–10, up to this account's limit) or adjust with delta (+1 / -1).
+    Re-syncs open journal quantities. Junk gets a plain 400, never a 422 or a 500."""
     from index_ai.learning import reconcile_all_trade_lots
 
-    raw = payload.get("lots")
-    if "delta" not in payload and raw is None:
+    if not isinstance(payload, dict) or (
+        "delta" not in payload and payload.get("lots") is None
+    ):
         raise HTTPException(status_code=400, detail="Provide lots (integer) or delta (+1 / -1).")
+    raw = payload.get("lots")
+    if "delta" in payload:
+        delta = payload["delta"]
+        if not isinstance(delta, int) or isinstance(delta, bool):
+            raise HTTPException(
+                status_code=400, detail="Send delta as a whole number (+1 or -1)."
+            )
+    else:
+        if isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw) <= 6:
+            raw = int(raw)
+        if (
+            not isinstance(raw, int)
+            or isinstance(raw, bool)
+            or not MIN_LOTS_PER_TRADE <= raw <= MAX_LOTS_PER_TRADE
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Lots must be a whole number from {MIN_LOTS_PER_TRADE} to {MAX_LOTS_PER_TRADE}.",
+            )
 
     def _apply() -> dict[str, Any]:
         # .env write + SQLite, both blocking — off the event loop or every
         # concurrent dashboard poll queues behind it and the whole UI stalls.
-        if "delta" in payload:
-            out = adjust_lots_per_trade(int(payload.get("delta") or 0))
-        else:
-            out = set_lots_per_trade(int(raw))
+        try:
+            if "delta" in payload:
+                out = adjust_lots_per_trade(delta)
+            else:
+                out = set_lots_per_trade(raw)
+        except LotsAboveLimit as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
         # only OPEN rows: a closed trade's quantity records what was actually
         # traded, so rewriting it would falsify the journal
         out["reconcile"] = reconcile_all_trade_lots(open_only=True)
