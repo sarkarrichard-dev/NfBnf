@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from index_ai import tenant
 from index_ai.config import AppSettings, settings
 from index_ai.dhan import DhanClient
 from index_ai.dhan_errors import DhanAuthError, DhanRateLimitError, explain_dhan_http_error
@@ -165,6 +166,7 @@ _DECISION_EVENTS = frozenset(
         "no_trade",
         "plan_blocked",
         "skip_entry_window",
+        "skip_paused",
         "skip_open_position",
         "skip_cooldown",
         "skip_entry_guard",
@@ -892,6 +894,11 @@ async def _scan_index(
             action=action,
             reason=market_status().get("message"),
         )
+        return
+
+    # "pause my trading": no NEW entries. Exits above already ran, so open trades keep being managed.
+    if await asyncio.to_thread(tenant.paused):
+        _log("skip_paused", instrument=instrument_key, action=action, reason="paused by you")
         return
 
     from index_ai.executor import ExecutionPlan
