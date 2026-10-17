@@ -19,6 +19,7 @@ import { DataHealthPanel } from './components/DataHealthPanel'
 import { ExecutionPanel } from './components/ExecutionPanel'
 import { JournalPanel } from './components/JournalPanel'
 import { StatsOverview } from './components/StatsRail'
+import { TenantNotice } from './components/TenantNotice'
 import { useDashboardData } from './hooks/useDashboardData'
 import { usePollMs } from './hooks/usePageVisible'
 import { useStickyTab } from './hooks/useStickyTab'
@@ -231,6 +232,7 @@ function App() {
           Kill switch active: {(ks.reasons || []).join(' ')}
         </p>
       ) : null}
+      <TenantNotice hideStopped={Boolean(ks?.active)} />
       {dashboard.isError ? (
         <p className="mb-4 rounded-md border border-[var(--armed)]/40 bg-[var(--armed)]/10 px-3 py-2 text-sm text-[var(--armed)]">
           {dashboard.error instanceof Error ? dashboard.error.message : 'Failed to load analytics'}
