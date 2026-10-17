@@ -29,6 +29,7 @@ import sys
 import time
 from pathlib import Path
 
+from index_ai import config
 from index_ai.config import MEMORY_DIR
 from index_ai.data_epoch import set_data_epoch
 
@@ -144,6 +145,11 @@ def main(argv: list[str] | None = None) -> int:
         help=f"comma list to reset, any of {_ALL_SECTIONS} (default: all)",
     )
     args = ap.parse_args(argv)
+
+    if config.SHARED_READ_ONLY:  # read at call time so a test can patch it
+        print("REFUSING — fresh_start resets the main instance's memory folder; "
+              "it does not reset a subscriber's folder.")
+        return 1
 
     sections = [s.strip() for s in args.sections.split(",") if s.strip()]
     unknown = [s for s in sections if s not in _GROUPS]

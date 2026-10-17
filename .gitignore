@@ -19,6 +19,8 @@ graphify-out/
 
 # Private trading data and local memory
 memory/
+# subscriber folders hold their own journals, settings and dashboard password
+/tenants/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
