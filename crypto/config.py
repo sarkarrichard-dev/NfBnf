@@ -214,13 +214,17 @@ def crypto_settings() -> CryptoSettings:
     """Fresh read every call (like ``index_ai.config.settings``) so a saved key
     takes effect without a restart."""
     _load_env()
+    from index_ai.tenant import limits  # local: crypto.config is imported very early
+
+    margin = max(1.0, _f("CRYPTO_MARGIN_PER_POSITION_USD", 50.0))
+    margin_cap = limits()["max_margin_usd"]  # the operator's ceiling; None = Richard's instance
     return CryptoSettings(
         api_key=os.getenv("DELTA_API_KEY", "").strip(),
         api_secret=os.getenv("DELTA_API_SECRET", "").strip(),
         base_url=os.getenv("DELTA_BASE_URL", DELTA_PROD_URL).rstrip("/"),
         force_ipv4=_b("CRYPTO_FORCE_IPV4", True),
         symbols=_symbols(),
-        margin_per_position_usd=max(1.0, _f("CRYPTO_MARGIN_PER_POSITION_USD", 50.0)),
+        margin_per_position_usd=margin if margin_cap is None else min(margin, margin_cap),
         deploy_usd=max(0.0, _f("CRYPTO_DEPLOY_USD", 0.0)),
         leverage=max(1.0, _f("CRYPTO_LEVERAGE", 20.0)),
         max_concurrent=max(1, _i("CRYPTO_MAX_CONCURRENT", 2)),

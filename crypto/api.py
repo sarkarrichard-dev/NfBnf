@@ -8,12 +8,15 @@ event loop (CLAUDE.md).
 from __future__ import annotations
 
 import logging
+import math
 import os
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from index_ai.admin_auth import require_admin_secret
+from index_ai.tenant import limits
 
 from crypto import btc_straddle, btc_strangle, charges, executor, journal, lanes, sizing
 from crypto._util import num
@@ -505,11 +508,24 @@ def crypto_today() -> dict:
     }
 
 
+def _dollars(value: Any) -> float | None:
+    """A normal dollar amount, or None for junk: true/false, a list or object, text that
+    is not a number, Infinity or NaN. A numeric string such as "40" still works."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        out = float(value)
+    except ValueError:
+        return None
+    return out if math.isfinite(out) else None
+
+
 @router.post("/config", include_in_schema=False)
 def set_config(
-    margin_per_position_usd: float | None = Body(None, embed=True),
-    deploy_cap_usd: float | None = Body(None, embed=True),
-    deploy_usd: float | None = Body(None, embed=True),  # legacy alias for deploy_cap_usd
+    # typed Any so a wrong type reaches the handler and gets a plain 400, not a 422
+    margin_per_position_usd: Any = Body(None, embed=True),
+    deploy_cap_usd: Any = Body(None, embed=True),
+    deploy_usd: Any = Body(None, embed=True),  # legacy alias for deploy_cap_usd
     max_concurrent: int | None = Body(None, embed=True),
     max_open_total: int | None = Body(None, embed=True),
     max_hold_days: int | None = Body(None, embed=True),
@@ -542,10 +558,21 @@ def set_config(
             raise HTTPException(400, "None of those symbols are live Delta perpetuals.")
         values["CRYPTO_SYMBOLS"] = ",".join(keep)
     if margin_per_position_usd is not None:
-        values["CRYPTO_MARGIN_PER_POSITION_USD"] = str(max(1.0, float(margin_per_position_usd)))
+        v = _dollars(margin_per_position_usd)
+        if v is None:
+            raise HTTPException(400, "Margin per position must be a normal dollar amount.")
+        margin_cap = limits()["max_margin_usd"]  # set by the operator, never by an API
+        if margin_cap is not None and v > margin_cap:
+            raise HTTPException(
+                400, f"Your account is set up for up to ${margin_cap:,.2f} per position."
+            )
+        values["CRYPTO_MARGIN_PER_POSITION_USD"] = str(max(1.0, v))
     cap = deploy_cap_usd if deploy_cap_usd is not None else deploy_usd
     if cap is not None:
-        values["CRYPTO_DEPLOY_USD"] = str(max(0.0, float(cap)))
+        c = _dollars(cap)
+        if c is None:
+            raise HTTPException(400, "The deploy cap must be a normal dollar amount.")
+        values["CRYPTO_DEPLOY_USD"] = str(max(0.0, c))
     if max_concurrent is not None:
         values["CRYPTO_MAX_CONCURRENT"] = str(min(10, max(1, int(max_concurrent))))
     if max_open_total is not None:

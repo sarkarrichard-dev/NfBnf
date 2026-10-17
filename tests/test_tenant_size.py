@@ -108,3 +108,171 @@ def test_lots_endpoint_validation(db):
     body = r.json()
     assert body["max_lots"] == 10 and body["account_max_lots"] is None
     assert body["limit_note"] is None
+
+
+# ---------------------------------------------------------------- crypto margin
+
+def test_margin_read_side_clamp(monkeypatch):
+    from crypto.config import crypto_settings
+
+    monkeypatch.setenv("CRYPTO_MARGIN_PER_POSITION_USD", "500")
+    assert crypto_settings().margin_per_position_usd == 500.0  # no tenant.json: unchanged
+    _limit(max_margin=50)
+    assert crypto_settings().margin_per_position_usd == 50.0
+    monkeypatch.setenv("CRYPTO_MARGIN_PER_POSITION_USD", "30")
+    assert crypto_settings().margin_per_position_usd == 30.0  # below the limit: untouched
+    monkeypatch.setenv("CRYPTO_MARGIN_PER_POSITION_USD", "0")
+    assert crypto_settings().margin_per_position_usd == 1.0  # existing floor
+
+
+def _post_config(body, raw=False):
+    if raw:
+        return client.post(
+            "/api/crypto/config", content=body, headers={"content-type": "application/json"}
+        )
+    return client.post("/api/crypto/config", json=body)
+
+
+def test_margin_endpoint_validation(monkeypatch):
+    saved: dict = {}
+    monkeypatch.setattr("index_ai.config.update_env_values", lambda v: saved.update(v))
+    _limit(max_margin=50)
+    r = _post_config({"margin_per_position_usd": 60})
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Your account is set up for up to $50.00 per position."
+    assert saved == {}
+    r = _post_config({"margin_per_position_usd": 40})
+    assert r.status_code == 200 and saved["CRYPTO_MARGIN_PER_POSITION_USD"] == "40.0"
+    saved.clear()
+
+    margin = "Margin per position must be a normal dollar amount."
+    for body, raw in (
+        ('{"margin_per_position_usd": Infinity}', True),
+        ('{"margin_per_position_usd": NaN}', True),
+        ('{"margin_per_position_usd": -Infinity}', True),
+        ({"margin_per_position_usd": "abc"}, False),
+        ({"margin_per_position_usd": True}, False),
+        ({"margin_per_position_usd": [1]}, False),
+        ({"margin_per_position_usd": {"a": 1}}, False),
+    ):
+        r = _post_config(body, raw)
+        assert r.status_code == 400, body
+        assert r.json()["detail"] == margin, body
+    assert _post_config({"margin_per_position_usd": "40"}).status_code == 200
+    assert saved["CRYPTO_MARGIN_PER_POSITION_USD"] == "40.0"
+    saved.clear()
+
+    cap = "The deploy cap must be a normal dollar amount."
+    for body, raw in (
+        ('{"deploy_cap_usd": Infinity}', True),
+        ({"deploy_cap_usd": "abc"}, False),
+        ({"deploy_usd": "abc"}, False),
+        ({"deploy_cap_usd": True}, False),
+    ):
+        r = _post_config(body, raw)
+        assert r.status_code == 400, body
+        assert r.json()["detail"] == cap, body
+    assert saved == {}
+
+
+def test_margin_no_limit_file_changes_nothing(monkeypatch):
+    saved: dict = {}
+    monkeypatch.setattr("index_ai.config.update_env_values", lambda v: saved.update(v))
+    assert _post_config({"margin_per_position_usd": 5000}).status_code == 200
+    assert saved["CRYPTO_MARGIN_PER_POSITION_USD"] == "5000.0"
+
+
+# ------------------------------------------------- two subscribers at once
+
+_SIZER = """
+    import os, random, threading
+    from dotenv import dotenv_values
+    from index_ai import config, learning
+    from index_ai.trade_lots import LotsAboveLimit, get_lots_per_trade, set_lots_per_trade
+    from crypto.config import crypto_settings
+
+    NAME, OVER = os.environ["T_NAME"], int(os.environ["T_OVER"])
+    LOTS = [int(x) for x in os.environ["T_LOTS"].split(",")]
+    MARGINS = os.environ["T_MARGINS"].split(",")
+    learning.init_db()
+    config.update_env_values({"SENTINEL": NAME})
+    stats = {"attempts": 0, "refusals": 0}
+    errors = []
+    guard = threading.Lock()
+
+    def work(seed):
+        rng = random.Random(seed)
+        for _ in range(25):
+            try:
+                if rng.random() < 0.2:
+                    with guard:
+                        stats["attempts"] += 1
+                    try:
+                        set_lots_per_trade(OVER)
+                    except LotsAboveLimit:
+                        with guard:
+                            stats["refusals"] += 1
+                else:
+                    set_lots_per_trade(rng.choice(LOTS))
+                    config.update_env_values(
+                        {"CRYPTO_MARGIN_PER_POSITION_USD": rng.choice(MARGINS)}
+                    )
+            except Exception as exc:
+                with guard:
+                    errors.append(repr(exc))
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    os.environ["CRYPTO_MARGIN_PER_POSITION_USD"] = "500"
+    with learning.connect() as db:
+        integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+    result = {
+        "lots": get_lots_per_trade(),
+        "env": {k: v for k, v in dotenv_values(config.ENV_PATH).items()},
+        "integrity": integrity,
+        "attempts": stats["attempts"],
+        "refusals": stats["refusals"],
+        "errors": errors,
+        "margin_read": crypto_settings().margin_per_position_usd,
+    }
+"""
+
+
+def test_concurrent_size_updates(tmp_path):
+    from _tenant_worker import finish, start
+
+    plan = {
+        "t2": dict(max_lots=2, margin=40, over=3, lots="1,2", margins="30,40"),
+        "t3": dict(max_lots=5, margin=100, over=6, lots="3,4", margins="70,80"),
+    }
+    procs = {}
+    for name, p in plan.items():
+        home = tmp_path / name
+        home.mkdir()
+        (home / "tenant.json").write_text(
+            json.dumps({"tenant_id": name, "max_lots": p["max_lots"], "max_margin_usd": p["margin"]}),
+            encoding="utf-8",
+        )
+        procs[name] = start(
+            home,
+            _SIZER,
+            T_NAME=name,
+            T_OVER=str(p["over"]),
+            T_LOTS=p["lots"],
+            T_MARGINS=p["margins"],
+        )
+    out = {name: finish(proc) for name, proc in procs.items()}  # both started first
+    for name, p in plan.items():
+        got = out[name]
+        other = "t3" if name == "t2" else "t2"
+        assert got["errors"] == [], got["errors"]
+        assert got["lots"] in [int(x) for x in p["lots"].split(",")]
+        assert got["env"]["CRYPTO_MARGIN_PER_POSITION_USD"] in p["margins"].split(",")
+        assert got["env"]["CRYPTO_MARGIN_PER_POSITION_USD"] not in plan[other]["margins"].split(",")
+        assert got["env"]["SENTINEL"] == name
+        assert got["integrity"] == "ok"
+        assert got["attempts"] > 0 and got["refusals"] == got["attempts"]
+        assert got["margin_read"] == float(p["margin"])
