@@ -103,3 +103,65 @@ def test_crypto_paused_still_force_closes_a_stale_position(tmp_path, monkeypatch
     rows = journal.recent()
     assert len(rows) == 1 and "max hold" in rows[0]["exit_reason"]
     assert journal.load_state()["ny_n_break:BTCUSD"].get("position") is None
+
+
+# ------------------------------------------------------------- BTC straddle / strangle
+
+from crypto import btc_straddle, btc_strangle  # noqa: E402
+from crypto.config import crypto_settings  # noqa: E402
+from test_btc_straddle_units import _pos as _straddle_pos  # noqa: E402
+from test_btc_strangle import NOW as STRANGLE_NOW  # noqa: E402
+from test_btc_strangle import _marks as _strangle_marks  # noqa: E402
+from test_btc_strangle import _pos as _strangle_pos  # noqa: E402
+
+_FIXED_NOW = datetime(2026, 10, 3, 17, 30, tzinfo=_UTC)  # a fixed instant, never today's clock
+
+
+def _tmp_journal(monkeypatch, tmp_path):
+    monkeypatch.setattr(journal, "STATE_PATH", tmp_path / "state.json")
+    monkeypatch.setattr(journal, "JOURNAL_PATH", tmp_path / "journal.jsonl")
+    monkeypatch.setattr("index_ai.notify.send", lambda *a, **k: None)
+
+
+def _fail_if_called(*a, **k):
+    raise AssertionError("a new entry was attempted while paused")
+
+
+def test_straddle_paused(tmp_path, monkeypatch):
+    _tmp_journal(monkeypatch, tmp_path)
+    monkeypatch.setattr(btc_straddle, "_try_entry", _fail_if_called)
+    tenant.set_paused(True)
+    s = crypto_settings()
+
+    # flat: no new straddle, says why
+    events = btc_straddle._scan(s, None, now=_FIXED_NOW)
+    assert len(events) == 1 and events[0]["event"] == "wait" and events[0]["reason"] == PAUSED
+
+    # holding: the position is still managed, not frozen
+    journal.save_state({btc_straddle._KEY: {"position": _straddle_pos()}})
+    managed = []
+    monkeypatch.setattr(
+        btc_straddle, "_manage_position", lambda pos, client, now: managed.append(1) or None
+    )
+    events = btc_straddle._scan(s, None, now=_FIXED_NOW)
+    assert managed == [1] and events[0]["event"] == "hold"
+
+
+def test_strangle_paused(tmp_path, monkeypatch):
+    _tmp_journal(monkeypatch, tmp_path)
+    monkeypatch.setenv("CRYPTO_BTC_STRANGLE_ENABLED", "true")
+    monkeypatch.setattr(btc_strangle, "in_ny_window", lambda *a, **k: True)  # entry window open
+    monkeypatch.setattr(btc_strangle, "_try_entry", _fail_if_called)
+    tenant.set_paused(True)
+    s = btc_strangle.crypto_settings()
+
+    # flat: no new strangle, says why
+    events = btc_strangle._scan(s, None, now=STRANGLE_NOW)
+    assert [e["reason"] for e in events if e["event"] == "wait"] == [PAUSED]
+
+    # an open strangle whose call mark doubled past its stop: the leg stop still fires
+    key = btc_strangle._key(STRANGLE_NOW.astimezone(btc_strangle.IST).date().isoformat())
+    journal.save_state({key: {"position": _strangle_pos()}})
+    _strangle_marks(monkeypatch, 700.0, 150.0)
+    events = btc_strangle._scan(s, None, now=STRANGLE_NOW)
+    assert any(e["event"] == "leg_stop" and e["leg"] == "call" for e in events), events
