@@ -183,7 +183,7 @@ Plans:
   3. Subscriber can pause their own account's automated trading without affecting any other subscriber's trading
   4. When a subscriber's risk gate tightens their exposure, that subscriber sees the tightened state plainly on their own dashboard rather than it being applied silently
 
-**Plans**: 9/10 plans executed
+**Plans**: 10/10 plans executed
 **UI hint**: yes
 
 Plans:
@@ -213,7 +213,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 05-10-PLAN.md — Headline two-subscriber side-by-side test, phase gate against the 05-01 baseline with reviewers, then plain docs and CLAUDE.md numbers, Richard's no-arming end-of-phase look (ISOL-01, ISOL-02, ISOL-03, ISOL-04)
+- [x] 05-10-PLAN.md — Headline two-subscriber side-by-side test, phase gate against the 05-01 baseline with reviewers, then plain docs and CLAUDE.md numbers, Richard's no-arming end-of-phase look (ISOL-01, ISOL-02, ISOL-03, ISOL-04)
 
 ### Phase 6: Broker Connection & Credential Vault
 
@@ -295,7 +295,7 @@ run in parallel if that's preferred later — flagged here, not assumed.
 | 2. Order Placing & Tracking | 7/7 | Complete    | 2026-10-01 |
 | 3. Exit Optimisation | 6/6 | Complete    | 2026-10-03 |
 | 4. Dashboard UI/UX | 3/3 | Complete    | 2026-10-03 |
-| 5. Tenant Isolation Foundation | 9/10 | In Progress|  |
+| 5. Tenant Isolation Foundation | 10/10 | In Progress|  |
 | 6. Broker Connection & Credential Vault | 0/TBD | Not started | - |
 | 7. Per-Subscriber Trading Safety | 0/TBD | Not started | - |
 | 8. Subscriber Reporting & Notifications | 0/TBD | Not started | - |

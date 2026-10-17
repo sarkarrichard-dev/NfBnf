@@ -2,17 +2,17 @@
 gsd_state_version: 1.0
 current_phase: 05
 current_phase_name: Tenant Isolation Foundation
-status: executing
-stopped_at: Completed 05-09-PLAN.md
-last_updated: "2026-10-17T05:01:41.005Z"
+status: verifying
+stopped_at: Completed 05-10-PLAN.md
+last_updated: "2026-10-17T05:18:29.809Z"
 last_activity: 2026-10-17
 last_activity_desc: Phase 05 execution started
-state_head: 3731f9fbc12cf65eaf79c27c1b6853550fc3c7a2
+state_head: 2d0375274f7ab6e3ee4d78cc8d79295c10e92bbc
 progress:
   total_phases: 10
   completed_phases: 4
   total_plans: 30
-  completed_plans: 29
+  completed_plans: 30
   percent: 40
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-09-30)
 
 Phase: 05 (Tenant Isolation Foundation) — EXECUTING
 Plan: 10 of 10
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-10-17 — Phase 05 execution started
 
 Progress: [████░░░░░░] 40%
@@ -90,6 +90,7 @@ Progress: [████░░░░░░] 40%
 | Phase 05 P07 | 10 min | 2 tasks | 4 files |
 | Phase 05 P08 | 15 min | 2 tasks | 5 files |
 | Phase 05 P09 | 12 min | 2 tasks | 4 files |
+| Phase 05 P10 | 25 min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -142,6 +143,7 @@ Recent decisions affecting current work:
 - [Phase 05]: 05-06: pause stops NEW entries only; every gate sits after the lane's exit handling (India anchored before the ExecutionPlan import); not in check_execution_gates so manual Close is untouched; unreadable flag fails closed
 - [Phase 05]: 05-07: crypto perp pause folded into entries_open (reuses window-closed path); straddle/strangle gates sit after position handling
 - [Phase 05]: 05-08: tightened/stopped day shown in plain words via tenant.exposure_notice from risk_manager's own numbers; effective_lots from india_lots; display only, no risk logic touched
+- [Phase 05]: 05-10: headline two-subscriber test passed first run; full suite 1082 passed / 0 failed vs 980 baseline; CLAUDE.md numbers re-measured (1,083 tests, ruff 0)
 
 ### Pending Todos
 
@@ -163,6 +165,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-17T05:01:40.129Z
-Stopped at: Completed 05-09-PLAN.md
+Last session: 2026-10-17T05:18:28.818Z
+Stopped at: Completed 05-10-PLAN.md
 Resume file: None
