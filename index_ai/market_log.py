@@ -42,7 +42,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-from index_ai.config import MEMORY_DIR
+from index_ai.config import MEMORY_DIR, SHARED_READ_ONLY
 from index_ai.market_clock import now_ist, today_ist_date
 
 DB_PATH = MEMORY_DIR / "market_log.sqlite"
@@ -50,6 +50,10 @@ RETENTION_DAYS = 400
 
 
 def enabled() -> bool:
+    # In a subscriber's instance the shared market log is recorded by the main instance only
+    # (decisions carry that subscriber's own traded/reason values).
+    if SHARED_READ_ONLY:
+        return False
     return os.getenv("ENABLE_MARKET_LOG", "true").strip().lower() in {"1", "true", "yes", "on"}
 
 

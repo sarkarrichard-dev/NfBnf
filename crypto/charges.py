@@ -25,6 +25,7 @@ from typing import Any
 
 from crypto._util import env_float as _pct
 from crypto.config import CRYPTO_SHARED
+from index_ai.config import SHARED_READ_ONLY
 from index_ai.market_clock import IST
 
 _SAMPLES_PATH = CRYPTO_SHARED / "crypto_spread_samples.jsonl"
@@ -79,6 +80,8 @@ def fee_usd(notional_usd: float, *, taker: bool = True) -> float:
 
 def sample_spread(symbol: str, book: dict[str, Any] | None) -> None:
     """Best-effort: record the observed top-of-book spread. Never raises."""
+    if SHARED_READ_ONLY:  # shared sample file: the main instance writes it
+        return
     try:
         if not book or not book.get("bids") or not book.get("asks"):
             return
@@ -164,6 +167,8 @@ def round_trip_cost_usd(
 
 def sample_funding_rate(symbol: str, funding_rate: float | None) -> None:
     """Best-effort: record the live ticker's funding_rate field. Never raises."""
+    if SHARED_READ_ONLY:  # shared sample file: the main instance writes it
+        return
     try:
         if funding_rate is None:
             return

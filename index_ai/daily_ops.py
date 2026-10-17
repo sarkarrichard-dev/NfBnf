@@ -23,7 +23,7 @@ import json
 import os
 from typing import Any
 
-from index_ai.config import TENANT_DIR
+from index_ai.config import SHARED_READ_ONLY, TENANT_DIR
 from index_ai.market_clock import now_ist, today_ist_date
 
 STATE_PATH = TENANT_DIR / "daily_ops.json"
@@ -49,6 +49,8 @@ def _save(state: dict[str, Any]) -> None:
 
 def sample_spreads_enabled() -> bool:
     """On by default — measuring the book costs one chain fetch per index."""
+    if SHARED_READ_ONLY:  # the shared spread log is sampled by the main instance only
+        return False
     return os.getenv("ENABLE_SPREAD_SAMPLING", "true").strip().lower() in {"1", "true", "yes", "on"}
 
 
