@@ -3,16 +3,16 @@ gsd_state_version: 1.0
 current_phase: 05
 current_phase_name: Tenant Isolation Foundation
 status: executing
-stopped_at: Completed 05-07-PLAN.md
-last_updated: "2026-10-17T04:37:55.529Z"
+stopped_at: Completed 05-08-PLAN.md
+last_updated: "2026-10-17T04:53:42.524Z"
 last_activity: 2026-10-17
 last_activity_desc: Phase 05 execution started
-state_head: f9a3f7b2b829773733d91ecb86ceb91381b27010
+state_head: 5b17a87d9cd14265ac88995b8802b01f21a2e179
 progress:
   total_phases: 10
   completed_phases: 4
   total_plans: 30
-  completed_plans: 27
+  completed_plans: 28
   percent: 40
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-09-30)
 ## Current Position
 
 Phase: 05 (Tenant Isolation Foundation) — EXECUTING
-Plan: 8 of 10
+Plan: 9 of 10
 Status: Ready to execute
 Last activity: 2026-10-17 — Phase 05 execution started
 
@@ -88,6 +88,7 @@ Progress: [████░░░░░░] 40%
 | Phase 05 P05 | 35 min | 3 tasks | 9 files |
 | Phase 05 P06 | 12 min | 2 tasks | 5 files |
 | Phase 05 P07 | 10 min | 2 tasks | 4 files |
+| Phase 05 P08 | 15 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -139,6 +140,7 @@ Recent decisions affecting current work:
 - [Phase 05]: 05-05: size ceiling lives in tenant.json (operator-only); enforced on write (plain 400) and read (clamp in get_lots_per_trade and crypto_settings); no tenant.json = exact no-op; no new lock
 - [Phase 05]: 05-06: pause stops NEW entries only; every gate sits after the lane's exit handling (India anchored before the ExecutionPlan import); not in check_execution_gates so manual Close is untouched; unreadable flag fails closed
 - [Phase 05]: 05-07: crypto perp pause folded into entries_open (reuses window-closed path); straddle/strangle gates sit after position handling
+- [Phase 05]: 05-08: tightened/stopped day shown in plain words via tenant.exposure_notice from risk_manager's own numbers; effective_lots from india_lots; display only, no risk logic touched
 
 ### Pending Todos
 
@@ -160,6 +162,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-10-17T04:37:54.365Z
-Stopped at: Completed 05-07-PLAN.md
+Last session: 2026-10-17T04:53:41.296Z
+Stopped at: Completed 05-08-PLAN.md
 Resume file: None
