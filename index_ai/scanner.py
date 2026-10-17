@@ -1142,7 +1142,10 @@ async def _run_loop() -> None:
             # The paper lanes fetch an option chain + intraday history per
             # index; under Dhan rate-limiting that can run past the 60s
             # default and trip the breaker. Give them room.
-            _slow = {"futures_paper": 150.0}
+            # eod_report (brain retrain, day review, stop re-check, backup) and spread sampling
+            # (three option chains) both routinely run past 60 s; the old default turned every
+            # one into a logged TimeoutError and counted it toward the stage circuit breaker.
+            _slow = {"futures_paper": 150.0, "spread_sampling": 150.0, "eod_report": 900.0}
             for name, factory in (
                 ("market_context", _run_market_context_if_due),
                 ("live_order_sync", _sync_live),
