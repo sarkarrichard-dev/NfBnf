@@ -23,6 +23,13 @@ SENSEX — all three, never just one.
   attempts locks an address out 15 min. This means Claude generally can't hit
   the local API directly anymore without the password — ask the user to read
   it from `.env` rather than trying to bypass it.
+- **Per-subscriber files go under `config.TENANT_DIR`** (`memory/` for Richard's
+  own instance; the subscriber's folder when started with `TENANT_HOME`). Only
+  market data that is the same for everyone uses `MEMORY_DIR`; those big logs are
+  read-only in a subscriber instance (`config.SHARED_READ_ONLY`).
+  `tests/test_tenant_paths.py` fails on any unclassified new path. Sizes are
+  capped by the operator's `tenant.json` via `python -m scripts.tenant_admin`,
+  and a subscriber instance needs a `DASHBOARD_PASSWORD`.
 - Run the server: `python -m uvicorn index_ai.server:app --port 8000`. Dashboard
   is served from `dashboard/dist/` — **rebuild it (`npm --prefix dashboard run
   build`) after any `dashboard/src` change** or you'll debug a stale bundle.
@@ -35,9 +42,9 @@ SENSEX — all three, never just one.
 
 ## Checks before committing
 
-- `python -m pytest -q` — 660 tests, ~7-8 min. Keep it green.
-- `ruff check index_ai/` — **~8 pre-existing cosmetic errors** (unused locals,
-  ambiguous `l`). Don't chase zero; compare against `git stash` to see only what
+- `python -m pytest -q` — 1,083 tests, ~4-5 min. Keep it green.
+- `ruff check index_ai/` — **0 errors as of Phase 5 (2026-10)** (it was ~8
+  cosmetic ones). Keep it at zero; compare against `git stash` to see only what
   your change added. The `ruff --fix` PostToolUse hook clears the auto-fixable
   ones on files you touch.
 - Dashboard: `npm --prefix dashboard run build` must succeed; `npx tsc --noEmit`

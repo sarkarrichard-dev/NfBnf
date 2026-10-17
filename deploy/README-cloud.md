@@ -43,8 +43,49 @@ password. It is not yet the multi-customer version.
 - **See the log:** `docker compose -f deploy/docker-compose.yml logs -f app`
 - **Restart:** `docker compose -f deploy/docker-compose.yml restart app`
 
+## Trying a second subscriber on the same computer
+
+This is only for testing. It runs a second copy of the app with its own folder
+for its journal, settings, size limit, pause switch and dashboard password. The
+big market-data logs stay shared and that copy only reads them (small market
+caches may still be refreshed by either copy). Use Windows PowerShell for every
+command below.
+
+1. Create the folder. Both size limits are required, so choose them on purpose:
+
+   ```
+   python -m scripts.tenant_admin init "C:\Richard Docx\personal\Algo BNF\tenants\scratch" --tenant-id scratch --max-lots 2 --max-margin-usd 50
+   ```
+
+   The command prints the new copy's dashboard password **once**. Write it down:
+   it is also saved in that folder's `.env` and nowhere else, and nothing can
+   show it again. The `tenants` folder is ignored by git.
+
+2. Start it on its own port (your own copy keeps running on 8000):
+
+   ```
+   $env:TENANT_HOME = "C:\Richard Docx\personal\Algo BNF\tenants\scratch"; python -m uvicorn index_ai.server:app --port 8001
+   ```
+
+   Open http://127.0.0.1:8001 and enter that password (any username). It
+   refuses to start without one.
+
+3. It has no broker keys until Phase 6, so it cannot place a real order. Stop it
+   with Ctrl+C, and delete the folder when you are done.
+
+4. To change a limit later (only this command can; no dashboard button can):
+
+   ```
+   python -m scripts.tenant_admin limits "C:\Richard Docx\personal\Algo BNF\tenants\scratch" --max-lots 3
+   python -m scripts.tenant_admin show "C:\Richard Docx\personal\Algo BNF\tenants\scratch"
+   ```
+
+   `show` prints the limits and the pause state, never the password.
+
 ## Important
 
+- The cloud set-up above runs your own instance exactly as before; it does not
+  use `TENANT_HOME`.
 - **Only run it in one place at a time.** If the PC copy and the cloud copy
   both run, both will trade and both will write journals.
 - Settings you change in the dashboard are saved to `/opt/algo-bnf/.env` on
