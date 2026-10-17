@@ -145,6 +145,69 @@ def set_paused(value: bool) -> dict[str, Any]:
     return state
 
 
+def exposure_notice() -> dict[str, Any]:
+    """Plain-words view of the risk manager's day state (read only). Never raises.
+
+    The numbers come from risk_manager.account_day(), and the size from the same
+    india_lots() that sizes new orders, so the words cannot disagree with the orders.
+    """
+    from index_ai.risk_manager import account_day, india_lots
+    from index_ai.trade_lots import get_lots_per_trade
+
+    normal: dict[str, Any] = {
+        "level": "normal",
+        "headline": None,
+        "detail": None,
+        "configured_lots": None,
+        "effective_lots": None,
+        "lost_rupees": None,
+        "limit_rupees": None,
+        "used_pct": None,
+    }
+    try:
+        day = account_day()
+        configured = get_lots_per_trade()
+        effective = india_lots(configured)
+    except Exception:
+        logger.warning("could not read today's loss figures for the notice", exc_info=True)
+        return normal
+
+    lost = f"₹{day['lost_rupees']:,.0f}"
+    limit = f"₹{day['limit_rupees']:,.0f}"
+    level = {"TIGHTENED": "tightened", "STOPPED": "stopped"}.get(day["state"], "normal")
+    headline = detail = None
+    if level == "tightened" and configured > 1:
+        headline = f"New India trades are 1 lot today instead of {configured}."
+        detail = (
+            f"You have lost {lost} today, more than half of your {limit} daily safety limit. "
+            "Trades already open are not changed. Your normal size comes back tomorrow."
+        )
+    elif level == "tightened":
+        headline = "More than half of today's safety limit is used."
+        detail = (
+            f"You have lost {lost} of your {limit} daily safety limit. Your trades are "
+            f"already at the smallest size (1 lot). If the loss reaches {limit}, new trades "
+            "stop for today."
+        )
+    elif level == "stopped":
+        headline = "New trades are stopped for today."
+        detail = (
+            f"You have lost {lost}, which reaches your {limit} daily safety limit (India and "
+            "crypto together). Trades already open keep their stops, and you can still close "
+            "them yourself. New trades start again tomorrow."
+        )
+    return {
+        "level": level,
+        "headline": headline,
+        "detail": detail,
+        "configured_lots": configured,
+        "effective_lots": effective,
+        "lost_rupees": day["lost_rupees"],
+        "limit_rupees": day["limit_rupees"],
+        "used_pct": day["used_pct"],
+    }
+
+
 def status() -> dict[str, Any]:
     from index_ai.trade_lots import get_lots_per_trade
 
@@ -181,6 +244,9 @@ def status() -> dict[str, Any]:
                 "detail": lim["problem"],
             }
         )
+    exposure = exposure_notice()
+    if exposure["level"] != "normal":
+        notices.append({k: exposure[k] for k in ("level", "headline", "detail")})
     return {
         "tenant_id": tenant_id(),
         "own_home": SHARED_READ_ONLY,
@@ -188,5 +254,6 @@ def status() -> dict[str, Any]:
         "paused_at": pause["changed_at"],
         "limits": lim,
         "lots_per_trade": get_lots_per_trade(),
+        "exposure": exposure,
         "notices": notices,
     }

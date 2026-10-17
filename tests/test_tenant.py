@@ -128,6 +128,7 @@ def test_status_route_is_read_only(tmp_path):
         "paused_at",
         "limits",
         "lots_per_trade",
+        "exposure",
         "notices",
     }
     assert c.post("/api/tenant/status").status_code == 405
