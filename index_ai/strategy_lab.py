@@ -282,6 +282,12 @@ def _live_buy_variant(*, no_breakout: bool = False, block_contra_cpr: bool = Fal
     return rule
 
 
+def _live_buy_oi_agrees(sig: dict[str, Any]) -> int:
+    """The live buy entry, kept only when the OI-flow bias points the same way."""
+    d = _live_buy(sig)
+    return d if d and d == _bias(sig) else 0
+
+
 # name -> (lane, direction rule, plain description)
 CANDIDATES: dict[str, tuple[str, Direction, str]] = {
     "oi_bias_spread": ("sell", _bias, "Credit spread in the direction of the combined OI bias"),
@@ -356,6 +362,11 @@ CANDIDATES: dict[str, tuple[str, Direction, str]] = {
     # Stop-width test (2026-10-04): on the 27 live buys, a 1.5-2x wider index
     # trail beat today's on BANKNIFTY/SENSEX (n=9/4, below the 40-trade bar) and
     # lost on NIFTY. Scalping is still the intent, so this is a comparison only.
+    "live_buy_oi_agrees": (
+        "buy",
+        _live_buy_oi_agrees,
+        "live_buy_lane's entry, only when the OI-flow bias points the same way",
+    ),
     "live_buy_lane_wide": (
         "buy",
         _live_buy,
@@ -413,7 +424,7 @@ CANDIDATES.update(
 # Evaluated only when explicitly requested via run(..., names=...) -- not by
 # the dashboard's GET /api/strategy-lab, which always calls run() with no
 # names and only ever exercises the candidates below.
-ON_DEMAND = frozenset({"live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"} | {f"veto_{c}" for c in _VETO_NAMES} | {"veto_pin_trendday", "veto_pin_rangeday", "live_buy_no_breakout", "live_buy_block_contra_cpr", "live_buy_both"} | {n for n in CANDIDATES if "_stop_x" in n})
+ON_DEMAND = frozenset({"live_buy_oi_agrees", "live_buy_lane", "live_buy_lane_tuned", "live_buy_lane_wide", "early_momentum_buy", "ema_trend_spread"} | {f"veto_{c}" for c in _VETO_NAMES} | {"veto_pin_trendday", "veto_pin_rangeday", "live_buy_no_breakout", "live_buy_block_contra_cpr", "live_buy_both"} | {n for n in CANDIDATES if "_stop_x" in n})
 
 
 @dataclass
