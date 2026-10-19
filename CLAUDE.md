@@ -130,6 +130,14 @@ system from the live legacy engine below: it never places an order, it only
 tells you which candidate is worth wiring in. Don't confuse a "PASSING" lab
 verdict with something already live.
 
+**Sell-lane direction (2026-10-19):** the live sell lane can take its direction
+from the OI-flow bias (`index_ai/oi_flow_bias.py` -> `sell_strategy.evaluate_sell_signal(oi_flow=)`,
+label `oi_flow`) instead of OI walls / CPR. Same widths, 19 sessions of real chain:
+`oi_bias_spread` +Rs16.0k vs `ema_trend_spread` -Rs2.5k. `SELL_OI_FLOW=paper` (default)
+uses it only when NOT in LIVE mode; `on` = every mode; `off` = never. Tape, breakout,
+15m and volume checks still apply. Compare forward on the Strategy P&L tab (`oi_flow`
+vs `cpr_trend`) before setting `on`.
+
 ## Which Indian-options engine
 
 The **legacy path** — `scanner._scan_index` → `planner.plan_instrument` →

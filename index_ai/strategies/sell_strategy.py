@@ -154,8 +154,14 @@ def evaluate_sell_signal(
     params: StrategyParams | None = None,
     trend15: dict[str, Any] | None = None,
     oi: OptionOiContext | None = None,
+    oi_flow: dict[str, Any] | None = None,
 ) -> StrategySignal:
     """Directional credit selling.
+
+    When ``oi_flow`` (the session's OI-flow bias, see ``index_ai.oi_flow_bias``) is
+    given it picks the direction instead of the OI walls / CPR read: BULLISH sells
+    a put spread, BEARISH a call spread, NEUTRAL sits out. The tape, breakout, 15m
+    and volume checks below still apply.
 
     Direction is picked from ``oi`` (the OI walls + max pain) when it is present
     and ``sell_oi_primary`` is set; otherwise from the CPR + EMA read
@@ -206,7 +212,30 @@ def evaluate_sell_signal(
             trend15=trend15,
         )
 
-    if cfg.sell_oi_primary and oi_usable:
+    if oi_flow is not None:
+        bias = str(oi_flow.get("bias") or "NEUTRAL")
+        why = "; ".join((oi_flow.get("why") or {}).values())
+        if bias not in ("BULLISH", "BEARISH"):
+            return StrategySignal(
+                action="NO_TRADE",
+                reason=f"OI flow neutral (score {oi_flow.get('score', 0):+d}).",
+                confidence=0.0,
+                strategy_mode="wait",
+                **base,
+            )
+        action = _BULL_CREDIT if bias == "BULLISH" else _BEAR_CREDIT
+        mode = "oi_flow"
+        reason = f"OI flow {bias.lower()} (score {oi_flow.get('score', 0):+d}: {why})"
+        opp = _tape_opposes(action, df)
+        if opp:
+            return StrategySignal(
+                action="NO_TRADE",
+                reason=f"OI flow sell blocked — {opp}.",
+                confidence=0.0,
+                strategy_mode="conflict",
+                **base,
+            )
+    elif cfg.sell_oi_primary and oi_usable:
         action, reason, oi_fallback_ok = oi_decide(oi, price, max_pain=oi.max_pain)
         mode = "oi_credit"
         if not action and not oi_fallback_ok:

@@ -14,6 +14,7 @@ from index_ai.config import AppSettings, candle_interval_minutes
 from index_ai.dhan import DhanClient, chart_response_to_frame
 from index_ai.dhan_errors import classify_http_error
 from index_ai.instruments import configured_index_keys, get_instrument
+from index_ai import oi_flow_bias
 from index_ai.options_oi import analyze_option_chain
 from index_ai.options_expiry import pick_nearest_expiry
 from index_ai.plan_builder import build_opportunity
@@ -172,6 +173,9 @@ def plan_instrument(
     except Exception as exc:
         oi_fetch_error = str(classify_http_error(exc, f"{instrument_key} option chain"))
 
+    oi_flow = None
+    if oi_flow_bias.active(app_settings.risk.trading_mode):
+        oi_flow = oi_flow_bias.current(instrument_key, now.strftime("%Y-%m-%d"))
     dual = evaluate_dual_opportunities(
         ema_frame,
         previous,
@@ -180,6 +184,7 @@ def plan_instrument(
         sell_today=sell_today,
         sell_trend15=sell_trend15,
         oi=oi,
+        oi_flow=oi_flow,
     )
     signal = dual.primary
     cpr_regime = dual.regime

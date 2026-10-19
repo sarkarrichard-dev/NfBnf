@@ -108,6 +108,7 @@ def evaluate_dual_opportunities(
     sell_today: pd.DataFrame | None = None,
     sell_trend15: pd.DataFrame | None = None,
     oi: OptionOiContext | None = None,
+    oi_flow: dict | None = None,
 ) -> DualRouteResult:
     """``today`` drives the buy lane (fast interval). When ``sell_today`` (a 5m
     frame) and ``sell_trend15`` (a 15m frame) are supplied, the sell lane is
@@ -155,7 +156,8 @@ def evaluate_dual_opportunities(
             )
             t15 = summarize_trend15(sell_trend15, params)
             sell = evaluate_sell_signal(
-                s_frame, previous_day, sell_regime, s_cross, params=params, trend15=t15, oi=oi
+                s_frame, previous_day, sell_regime, s_cross, params=params, trend15=t15, oi=oi,
+                oi_flow=oi_flow,
             )
         else:
             # even the 5m frame is too thin here (very start of the session, or
@@ -170,6 +172,7 @@ def evaluate_dual_opportunities(
                 params=params,
                 trend15=summarize_trend15(sell_trend15, params),
                 oi=oi,
+                oi_flow=oi_flow,
             )
 
     primary = _pick_primary(buy, sell)

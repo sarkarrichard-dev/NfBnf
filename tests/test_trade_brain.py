@@ -73,6 +73,7 @@ def test_crypto_track_record_rule_reads_the_crypto_journal(monkeypatch):
         for i in range(12)
     ]
     monkeypatch.setattr("crypto.journal.recent", lambda n=100: rows)
+    monkeypatch.setattr(tb, "_crypto_forecast", lambda asset: None)  # no live Chronos / network
     v = tb.assess_crypto("ichimoku", "BTCUSD", "long")
     assert v and v["verdict"] == "SKIP" and "ichimoku has lost" in v["reasons"][0]
     assert tb.assess_crypto("cpr_trend", "BTCUSD", "long")["verdict"] == "TAKE"

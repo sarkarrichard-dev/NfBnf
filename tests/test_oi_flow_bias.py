@@ -1,0 +1,45 @@
+from datetime import datetime, timedelta
+
+import pytest
+
+from index_ai import oi_flow_bias
+from tests.test_oi_signals import SESSION, _insert, _rising_day, db  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    oi_flow_bias._FIRST.clear()
+    yield
+    oi_flow_bias._FIRST.clear()
+
+
+def _clock(minutes_after_last=1):
+    return datetime.fromisoformat(f"{SESSION}T09:30:00+05:30") + timedelta(
+        seconds=90 * 39, minutes=minutes_after_last
+    )
+
+
+def test_reads_a_rising_chain_as_bullish(db):  # noqa: F811
+    _rising_day()
+    out = oi_flow_bias.current("nifty", SESSION, now=_clock())
+    assert out["bias"] == "BULLISH" and out["at"]
+
+
+def test_no_read_without_data_a_second_snapshot_or_when_stale(db):  # noqa: F811
+    assert oi_flow_bias.current("NIFTY", SESSION, now=_clock()) is None
+    _rising_day(n=1)
+    assert oi_flow_bias.current("NIFTY", SESSION, now=_clock()) is None  # one snapshot only
+    oi_flow_bias._FIRST.clear()
+    _rising_day(n=40)
+    assert oi_flow_bias.current("NIFTY", SESSION, now=_clock(minutes_after_last=30)) is None
+
+
+def test_mode_switch(monkeypatch):
+    monkeypatch.delenv("SELL_OI_FLOW", raising=False)
+    assert oi_flow_bias.active("PAPER") and not oi_flow_bias.active("LIVE")  # paper default
+    monkeypatch.setenv("SELL_OI_FLOW", "on")
+    assert oi_flow_bias.active("LIVE")
+    monkeypatch.setenv("SELL_OI_FLOW", "off")
+    assert not oi_flow_bias.active("PAPER")
+    monkeypatch.setenv("SELL_OI_FLOW", "junk")
+    assert oi_flow_bias.mode() == "paper"

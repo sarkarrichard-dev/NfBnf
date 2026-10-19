@@ -206,3 +206,27 @@ def test_oi_path_reapplies_the_tape_veto():
     )
     sig = _sell_signal(frame, _oi(closes[-1] - 5, closes[-1] + 20))  # walls put spot near the floor
     assert sig.action == "NO_TRADE" and "tape is DOWN" in sig.reason
+
+
+def test_oi_flow_picks_the_sell_direction_and_neutral_sits_out():
+    flat = pd.DataFrame(
+        {
+            "datetime": pd.date_range("2026-05-25 09:15", periods=40, freq="5min"),
+            "open": [100.0] * 40,
+            "high": [101.0] * 40,
+            "low": [99.0] * 40,
+            "close": [100.0] * 40,
+            "volume": [5000.0] * 40,
+        }
+    )
+    up = {"bias": "BULLISH", "score": 3, "why": {"walls": "support up"}}
+    sig = _sell_signal(flat, None, oi_flow=up)
+    assert sig.action == "SELL_BULL_PUT_SPREAD" and sig.strategy_mode == "oi_flow"
+    down = {"bias": "BEARISH", "score": -2, "why": {}}
+    assert _sell_signal(flat, None, oi_flow=down).action == "SELL_BEAR_CALL_SPREAD"
+    neutral = {"bias": "NEUTRAL", "score": 0, "why": {}}
+    sig = _sell_signal(flat, None, oi_flow=neutral)
+    assert sig.action == "NO_TRADE" and "OI flow neutral" in sig.reason
+    # the 15m trend check still applies on this path
+    blocked = _sell_signal(flat, None, oi_flow=up, trend15={"ready": False})
+    assert blocked.action == "NO_TRADE"
