@@ -869,7 +869,7 @@ def auto_refresh_dhan_token(
     """
     from index_ai.config import settings as load_settings
 
-    global _LAST_AUTO_RENEW_AT
+    global _LAST_AUTO_RENEW_AT, _RENEW_BACKOFF_UNTIL
     _AUTO_RENEW_STATUS["enabled"] = _auto_renew_enabled()
     if not settings.ready:
         if totp_credentials_configured() and (force or str(reason).startswith("startup")):
@@ -973,7 +973,7 @@ def auto_refresh_dhan_token(
         now_mono = time.monotonic()
         _AUTO_RENEW_STATUS["last_attempt_at"] = now_ist_iso()
         _AUTO_RENEW_STATUS["last_trigger"] = reason or None
-        if not force and now_mono - _LAST_AUTO_RENEW_AT < 45:
+        if not force and (now_mono - _LAST_AUTO_RENEW_AT < 45 or now_mono < _RENEW_BACKOFF_UNTIL):
             cfg = load_settings()
             return {
                 "attempted": False,
@@ -1006,6 +1006,10 @@ def auto_refresh_dhan_token(
             }
         except Exception as exc:
             _LAST_AUTO_RENEW_AT = now_mono
+            if ttl is not None and ttl > threshold:
+                # the token still has hours left: a failing RenewToken (Dhan answers 500 for a
+                # freshly minted token) was being retried every minute all day -- wait 30 min
+                _RENEW_BACKOFF_UNTIL = now_mono + RENEW_BACKOFF_SECONDS
             _AUTO_RENEW_STATUS["last_error"] = str(exc)[:300]
             cfg = load_settings()
             return {
@@ -1022,6 +1026,8 @@ _health_cache: tuple[float, dict[str, Any]] | None = None
 _HEALTH_CACHE_SEC = 45.0
 _AUTO_RENEW_LOCK = threading.Lock()
 _LAST_AUTO_RENEW_AT = 0.0
+_RENEW_BACKOFF_UNTIL = 0.0
+RENEW_BACKOFF_SECONDS = 1800.0
 _AUTO_RENEW_STATUS: dict[str, Any] = {
     "enabled": True,
     "last_attempt_at": None,

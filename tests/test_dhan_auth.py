@@ -339,3 +339,39 @@ def test_token_renew_status_reflects_disabled_env(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("AUTO_RENEW_DHAN_TOKEN", "false")
     status = token_renew_status()
     assert status["enabled"] is False
+
+
+def test_failed_renew_with_hours_left_backs_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A RenewToken that keeps failing (Dhan 500) must not be retried every minute while the token is fine."""
+    s = DhanSettings(
+        client_id="1100426170",
+        access_token="tok",
+        api_base_url="https://api.dhan.co/v2",
+        api_key="key",
+        api_secret="secret",
+        auth_base_url="https://auth.dhan.co",
+        token_expiry="",
+    )
+    calls = []
+
+    def _fail(_s):
+        calls.append(1)
+        raise RuntimeError("500")
+
+    monkeypatch.setenv("AUTO_RENEW_DHAN_TOKEN", "true")
+    monkeypatch.setenv("DHAN_TOKEN_SOURCE", "WEB")
+    monkeypatch.setattr("index_ai.dhan_auth._token_seconds_left", lambda _s: 80000)
+    monkeypatch.setattr("index_ai.dhan_auth.renew_access_token", _fail)
+    monkeypatch.setattr("index_ai.token_scheduler.daily_renew_due", lambda: True)
+    monkeypatch.setattr("index_ai.dhan_auth._LAST_AUTO_RENEW_AT", 0.0)
+    monkeypatch.setattr("index_ai.dhan_auth._RENEW_BACKOFF_UNTIL", 0.0)
+
+    class _Cfg:
+        dhan = s
+
+    monkeypatch.setattr("index_ai.config.settings", lambda: _Cfg())
+    first = auto_refresh_dhan_token(s, reason="daily_renew_ist")
+    assert first["reason"] == "renew_failed"
+    monkeypatch.setattr("index_ai.dhan_auth._LAST_AUTO_RENEW_AT", 0.0)  # past the 45 s guard
+    again = auto_refresh_dhan_token(s, reason="daily_renew_ist")
+    assert again["reason"] == "recently_checked" and len(calls) == 1
