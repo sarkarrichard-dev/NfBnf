@@ -43,3 +43,12 @@ def test_mode_switch(monkeypatch):
     assert not oi_flow_bias.active("PAPER")
     monkeypatch.setenv("SELL_OI_FLOW", "junk")
     assert oi_flow_bias.mode() == "paper"
+
+
+def test_a_newer_snapshot_of_the_next_expiry_does_not_hide_the_nearest(db):  # noqa: F811
+    """Every scan records the nearest AND the next expiry as separate snapshots."""
+    _rising_day()
+    last = datetime.fromisoformat(f"{SESSION}T09:30:00+05:30") + timedelta(seconds=90 * 39 + 5)
+    _insert(last.isoformat(), 23700, lambda k, side: 1e6, expiry="2026-10-06")
+    out = oi_flow_bias.current("NIFTY", SESSION, now=_clock())
+    assert out is not None and out["bias"] == "BULLISH"

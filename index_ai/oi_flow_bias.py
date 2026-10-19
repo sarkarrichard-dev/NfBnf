@@ -46,29 +46,33 @@ def active(trading_mode: str) -> bool:
     return m == "on" or str(trading_mode).upper() != "LIVE"
 
 
-def _rows_at(db, instrument: str, session: str, ts: str) -> list[dict[str, Any]]:
+def _rows_at(db, instrument: str, session: str, expiry: str, ts: str) -> list[dict[str, Any]]:
     cur = db.execute(
-        f"SELECT {_COLS} FROM chain WHERE session=? AND instrument=? AND ts=? ORDER BY strike",
-        (session, instrument, ts),
+        f"SELECT {_COLS} FROM chain WHERE session=? AND instrument=? AND expiry=? AND ts=? "
+        "ORDER BY strike",
+        (session, instrument, expiry, ts),
     )
     return [dict(r) for r in cur.fetchall()]
 
 
 def _first_snapshot(db, instrument: str, session: str) -> tuple[list[dict[str, Any]], str] | None:
+    """The session's first snapshot of the nearest tradable expiry. (Each scan records the nearest
+    AND the next expiry as separate snapshots, so everything here is per expiry.)"""
     key = (instrument, session)
     if key in _FIRST:
         return _FIRST[key]
     row = db.execute(
-        "SELECT MIN(ts) FROM chain WHERE session=? AND instrument=?", (session, instrument)
+        "SELECT MIN(expiry) FROM chain WHERE session=? AND instrument=? AND expiry>=?",
+        (session, instrument, session),
     ).fetchone()
-    if not row or not row[0]:
+    if not row or not row[0]:  # nothing tradable recorded yet: look again next scan
         return None
-    rows = _rows_at(db, instrument, session, row[0])
-    expiries = sorted({r["expiry"] for r in rows if r["expiry"] and r["expiry"] >= session})
-    if not expiries:  # nothing tradable recorded yet: look again next scan
-        return None
-    nearest = expiries[0]
-    out = ([r for r in rows if r["expiry"] == nearest], nearest)
+    expiry = row[0]
+    first_ts = db.execute(
+        "SELECT MIN(ts) FROM chain WHERE session=? AND instrument=? AND expiry=?",
+        (session, instrument, expiry),
+    ).fetchone()[0]
+    out = (_rows_at(db, instrument, session, expiry, first_ts), expiry)
     _FIRST[key] = out
     return out
 
@@ -85,7 +89,8 @@ def current(
                 return None
             first_rows, expiry = first
             latest = db.execute(
-                "SELECT MAX(ts) FROM chain WHERE session=? AND instrument=?", (session, instrument)
+                "SELECT MAX(ts) FROM chain WHERE session=? AND instrument=? AND expiry=?",
+                (session, instrument, expiry),
             ).fetchone()
             if not latest or not latest[0] or latest[0] <= first_rows[0]["ts"]:
                 return None  # need a second snapshot to see any change
@@ -93,9 +98,7 @@ def current(
             clock = now or datetime.now(when.tzinfo)
             if clock - when > STALE_AFTER:
                 return None
-            now_rows = [
-                r for r in _rows_at(db, instrument, session, latest[0]) if r["expiry"] == expiry
-            ]
+            now_rows = _rows_at(db, instrument, session, expiry, latest[0])
         if not now_rows:
             return None
         out = oi_signals.read(first_rows, now_rows, session)

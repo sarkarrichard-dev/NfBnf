@@ -230,3 +230,19 @@ def test_oi_flow_picks_the_sell_direction_and_neutral_sits_out():
     # the 15m trend check still applies on this path
     blocked = _sell_signal(flat, None, oi_flow=up, trend15={"ready": False})
     assert blocked.action == "NO_TRADE"
+
+
+def test_dual_opportunities_hands_oi_flow_to_the_sell_lane(monkeypatch) -> None:
+    monkeypatch.setenv("STRATEGY_STYLE", "AUTO")
+    monkeypatch.setenv("EMA_SLOW_PERIOD", "20")
+    from index_ai.strategies.strategy_params import reload_strategy_params
+
+    reload_strategy_params()
+    previous = pd.DataFrame([{"open": 100, "high": 110, "low": 90, "close": 105}] * 2)
+    flat = pd.DataFrame(
+        {"open": [100.0] * 40, "high": [101.0] * 40, "low": [99.0] * 40, "close": [100.0] * 40}
+    )
+    neutral = {"bias": "NEUTRAL", "score": 0, "why": {}}
+    for kwargs in ({}, {"sell_today": flat, "sell_trend15": flat}):
+        dual = evaluate_dual_opportunities(flat, previous, oi_flow=neutral, **kwargs)
+        assert "OI flow neutral" in dual.sell.reason
