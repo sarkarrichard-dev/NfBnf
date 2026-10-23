@@ -954,6 +954,14 @@ async def _scan_index(
             from index_ai.entry_guard import regime_blocks_lane
 
             guard_block, guard_reason = regime_blocks_lane(regime_read, lane)
+            if not guard_block:
+                from index_ai import oi_flow_bias
+
+                flow = await asyncio.to_thread(
+                    oi_flow_bias.current, instrument_key, today_ist_date()
+                )
+                if not oi_flow_bias.buy_agrees(active_mode, opp_action, flow):
+                    guard_block, guard_reason = True, "OI flow does not agree with this buy"
         if guard_block:
             _log(
                 "skip_entry_guard",

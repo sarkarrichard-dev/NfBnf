@@ -46,6 +46,16 @@ def active(trading_mode: str) -> bool:
     return m == "on" or str(trading_mode).upper() != "LIVE"
 
 
+def buy_agrees(trading_mode: str, action: str, flow: dict[str, Any] | None) -> bool:
+    """BUY_OI_AGREES=paper|on|off (default paper): keep a buy only when the OI-flow bias
+    points the same way. Same paper/live meaning as SELL_OI_FLOW; no read means no buy."""
+    m = os.getenv("BUY_OI_AGREES", "paper").strip().lower()
+    if m == "off" or (m != "on" and str(trading_mode).upper() == "LIVE"):
+        return True
+    want = {"BUY_CALL": "BULLISH", "BUY_PUT": "BEARISH"}.get(str(action).upper())
+    return bool(flow) and str(flow.get("bias", "")).upper() == want
+
+
 def _rows_at(db, instrument: str, session: str, expiry: str, ts: str) -> list[dict[str, Any]]:
     cur = db.execute(
         f"SELECT {_COLS} FROM chain WHERE session=? AND instrument=? AND expiry=? AND ts=? "

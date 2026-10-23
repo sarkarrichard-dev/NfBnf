@@ -52,3 +52,17 @@ def test_a_newer_snapshot_of_the_next_expiry_does_not_hide_the_nearest(db):  # n
     _insert(last.isoformat(), 23700, lambda k, side: 1e6, expiry="2026-10-06")
     out = oi_flow_bias.current("NIFTY", SESSION, now=_clock())
     assert out is not None and out["bias"] == "BULLISH"
+
+
+def test_buy_agrees_only_with_the_flow_and_never_in_live_by_default(monkeypatch):
+    bull, bear = {"bias": "BULLISH"}, {"bias": "BEARISH"}
+    monkeypatch.delenv("BUY_OI_AGREES", raising=False)  # default = paper
+    assert oi_flow_bias.buy_agrees("PAPER", "BUY_CALL", bull)
+    assert not oi_flow_bias.buy_agrees("PAPER", "BUY_CALL", bear)
+    assert not oi_flow_bias.buy_agrees("PAPER", "BUY_PUT", {"bias": "NEUTRAL"})
+    assert not oi_flow_bias.buy_agrees("PAPER", "BUY_CALL", None)  # no read, no buy
+    assert oi_flow_bias.buy_agrees("LIVE", "BUY_CALL", bear)  # live untouched
+    monkeypatch.setenv("BUY_OI_AGREES", "on")
+    assert not oi_flow_bias.buy_agrees("LIVE", "BUY_CALL", bear)
+    monkeypatch.setenv("BUY_OI_AGREES", "off")
+    assert oi_flow_bias.buy_agrees("PAPER", "BUY_CALL", None)
