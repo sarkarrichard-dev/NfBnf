@@ -282,6 +282,15 @@ def _live_buy_variant(*, no_breakout: bool = False, block_contra_cpr: bool = Fal
     return rule
 
 
+def _pivot_agree(sig: dict[str, Any]) -> int:
+    """The OI-flow bias, kept only when yesterday's pivots/CPR point the same way (price above the CPR
+    and pivot for a bullish read, below both for a bearish one). Inside the CPR there is no trend
+    confirmation, so no trade. PEMA + pivots test, 2026-10-24: those no-trend entries were the losers.
+    Opposing the pivots is NOT a reason to skip (that form lost money), only a missing agreement is."""
+    d = _bias(sig)
+    return d if d and sig.get("pivot") == d else 0
+
+
 def _live_buy_oi_agrees(sig: dict[str, Any]) -> int:
     """The live buy entry, kept only when the OI-flow bias points the same way."""
     d = _live_buy(sig)
@@ -419,6 +428,15 @@ CANDIDATES.update(
         f"veto_{c}": ("sell", _veto_dir(c), f"Sells the spread the live lane refused because of the {c} gate")
         for c in _VETO_NAMES
     }
+)
+
+# Forward candidate (Richard, 2026-10-24): hinted +Rs 2.7k on 30 trades in the PEMA + pivots replay, not
+# significant (docs/PEMA_PIVOT_TEST.md). Paper-only like every lab candidate: it just collects verdict data
+# on each new recorded day. Promote only if it stays ahead of oi_bias_spread with 30+ trades, both directions.
+CANDIDATES["x_sell_pivot_agree"] = (
+    "sell",
+    _pivot_agree,
+    "OI-flow credit spread, only when yesterday's pivots/CPR confirm the direction (forward test)",
 )
 
 # Evaluated only when explicitly requested via run(..., names=...) -- not by
@@ -571,6 +589,30 @@ def _prev_day(instrument: str, session: str) -> pd.DataFrame:
     return cached[pd.to_datetime(cached["datetime"]).dt.date == latest].reset_index(drop=True)
 
 
+def _pivot_levels(prev_day: pd.DataFrame) -> dict[str, float] | None:
+    """Classic pivot (PP) and central pivot range (BC, TC) from the previous session's high/low/close,
+    or None when that session is not cached."""
+    if prev_day.empty:
+        return None
+    hi, lo = float(prev_day["high"].max()), float(prev_day["low"].min())
+    cl = float(prev_day["close"].iloc[-1])
+    pp = (hi + lo + cl) / 3.0
+    bc = (hi + lo) / 2.0
+    tc = 2.0 * pp - bc
+    return {"pp": pp, "bc": min(bc, tc), "tc": max(bc, tc)}
+
+
+def _pivot_dir(spot: float, lv: dict[str, float] | None) -> int:
+    """+1 when spot is above both the CPR and the pivot, -1 below both, 0 inside the CPR (or no levels)."""
+    if not lv or spot <= 0:
+        return 0
+    if spot > lv["tc"] and spot > lv["pp"]:
+        return 1
+    if spot < lv["bc"] and spot < lv["pp"]:
+        return -1
+    return 0
+
+
 def _pullback_read(structure: str, done: pd.DataFrame) -> int:
     """+1 / -1 when the last completed 5m candle resumes today's structure
     after a one-candle dip: structure UP, the previous candle closed down, and
@@ -690,6 +732,7 @@ def signals(
     vetoes = _load_vetoes(instrument, session)
     ema20 = bars["close"].ewm(span=20, adjust=False, min_periods=6).mean() if len(bars) else bars
     ctx: dict[str, Any] = {}
+    prev_levels = _pivot_levels(_prev_day(instrument, session))
     out: list[dict[str, Any] | None] = [None]
     for ts, snap in snaps[1:]:
         sig = oi_signals.read(snaps[0][1], snap, session)
@@ -713,6 +756,7 @@ def signals(
         sig["iv_rv"] = _iv_rv(snap, done)
         sig["pullback"] = _pullback_read(sig["structure"], done)
         sig["wall_bounce"] = _wall_bounce_read(snap, done, sig)
+        sig["pivot"] = _pivot_dir(float(snap[0]["spot"] or 0), prev_levels)
         sig["live_buy"] = functools.partial(_live_buy_read, instrument, session, ts, snap, ctx)
         out.append(sig)
     return out

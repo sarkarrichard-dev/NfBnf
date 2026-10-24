@@ -70,26 +70,9 @@ def pema_dir_series(bars: pd.DataFrame, fast: int, mid: int, slow: int, lookback
     return out
 
 
-def pivot_levels(prev_day: pd.DataFrame) -> dict[str, float] | None:
-    """Classic pivot (PP) and central pivot range (BC, TC) from the previous session's H/L/C."""
-    if prev_day.empty:
-        return None
-    hi, lo, cl = float(prev_day["high"].max()), float(prev_day["low"].min()), float(prev_day["close"].iloc[-1])
-    pp = (hi + lo + cl) / 3.0
-    bc = (hi + lo) / 2.0
-    tc = 2.0 * pp - bc
-    return {"pp": pp, "bc": min(bc, tc), "tc": max(bc, tc)}
-
-
-def pivot_dir(spot: float, lv: dict[str, float] | None) -> int:
-    """+1 above the CPR and the pivot, -1 below both, 0 inside the CPR (or no levels)."""
-    if not lv or spot <= 0:
-        return 0
-    if spot > lv["tc"] and spot > lv["pp"]:
-        return 1
-    if spot < lv["bc"] and spot < lv["pp"]:
-        return -1
-    return 0
+# one definition of the pivot read: the lab's own (it is now a lab candidate too)
+pivot_levels = L._pivot_levels
+pivot_dir = L._pivot_dir
 
 
 def end_seconds(bars: pd.DataFrame) -> np.ndarray:

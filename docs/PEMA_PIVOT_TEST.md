@@ -57,7 +57,12 @@ The baseline's own 42 sell trades, sorted by what the feature said at entry:
    trades. Mixed with the earlier 2026-09 PEMA-pullback backtest (net -Rs 19 lakh over 10,311 trades on the old price model), it adds no
    case for building a PEMA + pivot strategy.
 
-## Suggested next step (not done)
+## Next step (done 2026-10-24)
 
-Keep `x_sell_pivot_agree` as a paper-only forward candidate and re-run this script every two weeks as sessions accumulate. Promote it only
-if it is still ahead of the plain OI-flow sell with 30+ filtered trades and 14+ days, and its gain shows up on both long and short trades.
+`x_sell_pivot_agree` is now a **default strategy-lab candidate** (`index_ai/strategy_lab.py`: the pivot read `_pivot_levels` /
+`_pivot_dir`, the rule `_pivot_agree`), so it appears in the dashboard's Strategy Lab and collects a verdict on every new recorded day.
+It is paper-only like every lab candidate: it places no order and changes no live setting. On the 20 sessions it reproduces the research
+exactly (30 trades, +Rs 13,321 vs +Rs 10,605 for the plain OI-flow sell). Its verdict stays COLLECTING until 30 trades and 14 days.
+
+Promote it to the live sell lane only if, with 30+ filtered trades, it is still ahead of `oi_bias_spread` and the gain shows up on both
+long and short trades. Re-run `python -m scripts.lab_pema_pivot` every two weeks for the full comparison.

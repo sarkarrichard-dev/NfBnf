@@ -28,8 +28,8 @@ def _m1(start="2026-10-14 09:15", minutes=20, base=100.0, step=0.0) -> pd.DataFr
     )
 
 
-def test_importing_the_script_does_not_change_the_lab() -> None:
-    assert not any(name.startswith("x_") for name in L.CANDIDATES)
+def test_importing_the_script_adds_nothing_to_the_lab_beyond_its_own_forward_candidate() -> None:
+    assert {n for n in L.CANDIDATES if n.startswith("x_")} == {"x_sell_pivot_agree"}
 
 
 def test_five_minute_bars_align_on_0915_and_aggregate_ohlc() -> None:

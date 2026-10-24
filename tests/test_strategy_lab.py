@@ -524,3 +524,59 @@ def test_max_pain_following_price_flags_a_trend_day():
     a = snap(22500, {22500: 100, 22600: 300}, {22400: 300, 22500: 100})
     b = snap(22700, {22700: 100, 22800: 300}, {22600: 300, 22700: 100})
     assert L._mp_follow(a, b) == 1 and L._mp_follow(a, a) == 0
+
+
+# ---- x_sell_pivot_agree: the OI-flow sell, kept only when yesterday's pivots confirm it (2026-10-24) ----
+
+
+def _yesterday(high, low, close):
+    return pd.DataFrame({"high": [high], "low": [low], "close": [close]})
+
+
+def test_pivot_agree_is_a_default_paper_sell_candidate():
+    name = "x_sell_pivot_agree"
+    assert name in strategy_lab.CANDIDATES and name not in strategy_lab.ON_DEMAND  # shows in the dashboard lab
+    assert strategy_lab.CANDIDATES[name][0] == "sell"
+
+
+def test_pivot_read_zones():
+    lv = strategy_lab._pivot_levels(_yesterday(23400.0, 23000.0, 23100.0))  # PP 23166.7, CPR 23133.3-23200
+    assert strategy_lab._pivot_dir(23500.0, lv) == 1
+    assert strategy_lab._pivot_dir(22900.0, lv) == -1
+    assert strategy_lab._pivot_dir(23180.0, lv) == 0  # inside the CPR: no trend confirmation
+    assert strategy_lab._pivot_dir(23500.0, None) == 0
+    assert strategy_lab._pivot_levels(_yesterday(1, 1, 1).iloc[0:0]) is None
+
+
+def test_pivot_agree_rule_needs_the_bias_and_the_pivots_to_point_the_same_way():
+    rule = strategy_lab._pivot_agree
+    assert rule({"bias": "BULLISH", "pivot": 1}) == 1
+    assert rule({"bias": "BEARISH", "pivot": -1}) == -1
+    assert rule({"bias": "BULLISH", "pivot": 0}) == 0  # inside the CPR
+    assert rule({"bias": "BULLISH", "pivot": -1}) == 0  # opposing: not a trade either (it only gates, never flips)
+    assert rule({"bias": "NEUTRAL", "pivot": 1}) == 0  # no OI read, no trade
+
+
+@pytest.mark.parametrize(
+    "yesterday, expected_trade",
+    [
+        ((23400.0, 23000.0, 23100.0), True),  # today trades well above yesterday's CPR: bullish OI is confirmed
+        ((24500.0, 24000.0, 24200.0), False),  # today trades below yesterday's CPR: pivots disagree
+        ((24400.0, 23000.0, 23200.0), False),  # CPR 23367-23700 covers the whole day: never confirmed
+    ],
+)
+def test_pivot_agree_replays_a_day_only_when_the_pivots_confirm(db, monkeypatch, yesterday, expected_trade):
+    monkeypatch.setattr(strategy_lab, "_prev_day", lambda *_a, **_k: _yesterday(*yesterday))
+    _day(RISE_THEN_TURN)
+    base = strategy_lab.run_session("oi_bias_spread", "NIFTY", SESSION)
+    got = strategy_lab.run_session("x_sell_pivot_agree", "NIFTY", SESSION)
+    assert base, "the unfiltered OI-flow sell does trade this bullish day"
+    assert bool(got) is expected_trade
+    if got:
+        assert got[0]["direction"] == 1 and got[0]["legs"][0].endswith("PE")  # same bull put spread as the baseline
+
+
+def test_no_cached_prior_day_means_no_pivot_trade(db, monkeypatch):
+    monkeypatch.setattr(strategy_lab, "_prev_day", lambda *_a, **_k: pd.DataFrame())
+    _day(RISE_THEN_TURN)
+    assert strategy_lab.run_session("x_sell_pivot_agree", "NIFTY", SESSION) == []
