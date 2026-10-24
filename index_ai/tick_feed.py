@@ -198,6 +198,7 @@ class FeedState:
             "stalled": bool(age is not None and age > STALL_SECONDS),
             "last_error": self.last_error,
             "subscribed": self.subscribed,
+            "watched_legs": len(_wanted),  # option legs of open trades asked for (rupee-stop watcher)
         }
 
 

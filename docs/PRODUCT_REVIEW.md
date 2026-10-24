@@ -23,6 +23,22 @@ Plain language first, file locations in brackets for the developer.
 
 ---
 
+## Status of the findings (as of 2026-10-24, end of day)
+
+| ID | Finding | Status |
+|---|---|---|
+| H1 | `/api/outcome` recorded a failed broker close as Rs 0 | **Fixed** (`01e09cf`) |
+| H2 | Slow calls blocked the event loop | **Fixed** (`01e09cf`); a test now guards it |
+| H3 | API protection depends on one optional password | **Partly fixed** (`01e09cf`): read-only guard without a password, timing-safe admin secret; `ADMIN_API_SECRET` still optional |
+| N1 | *New:* a tripped kill switch skipped the 15:10 square-off | **Fixed** (2026-10-24, see `CHANGELOG_2026-10-22_to_24.md` 2.5) |
+| M1 | Silent failures on the money path (alert/learning hooks swallow errors) | Open |
+| M2 | CI never runs the tests | Open |
+| M3 | Unused heavy libraries in the core install; Docker ignores `constraints.txt` | Open |
+| M4 | `memory/` data safety (backup off by default, 7.7 GB and growing) | Open |
+| M5 | Logs never rotate | Open |
+| M6 | Credentials in a plain `.env` | Open (Phase 6 of the roadmap) |
+| L1 / L2 | Large files and flags; Windows-first dev vs Linux production | Open |
+
 ## 2. Scorecard
 
 | Area | Grade | One-line reason |

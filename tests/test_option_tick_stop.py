@@ -121,6 +121,14 @@ def _instant_sleep(real):
     return fast
 
 
+def test_status_reports_how_many_option_legs_are_being_watched(monkeypatch) -> None:
+    _clean_feed_state(monkeypatch)
+    assert tick_feed.status()["watched_legs"] == 0
+    tick_feed.request_subscribe("NSE_FNO", [50001, 50002])
+    tick_feed.request_subscribe("BSE_FNO", [70001])
+    assert tick_feed.status()["watched_legs"] == 3
+
+
 # ----------------------------------------------------------------------- the scanner trigger
 
 

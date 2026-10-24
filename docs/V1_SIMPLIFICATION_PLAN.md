@@ -1,6 +1,6 @@
 # V1 simplification plan: the smallest live path that your own data supports
 
-Drafted 2026-10-24. Nothing here is applied yet. It answers the worry that there are too many strategies and checks:
+Drafted 2026-10-24; **status updated at the end of that day** (see the step list in section 3). It answers the worry that there are too many strategies and checks:
 v1 keeps only what the recorded evidence supports, parks the rest (still recording data), and puts every change on the
 same ladder the project already uses (paper first, then small live money).
 
@@ -20,7 +20,7 @@ Evidence used: closed trades since 24 Sep (`trade_memory.sqlite`), the gate repl
 | Sell lane checks kept | **5-min tape**, **15-min trend**, breakout, cooldown, daily cap | Tape check blocked trades that would have lost Rs 30.4k (the best check by far); 15-min trend -Rs 3.8k; breakout about neutral. |
 | Sell lane checks to test loosening (paper only) | **Max-pain pin** and **low volume** | Skipped trades would have made +Rs 9.8k (25 trades) and +Rs 6.1k (14 trades). Too thin to loosen live. |
 | Buy lane | NIFTY scalp buy, 25-point trail, **OI-agrees filter** (`BUY_OI_AGREES`) | Filter replay +Rs 6.0k on 20 trades vs -Rs 0.5k without it. Thin. |
-| Buy lane block | Trade brain keeps refusing the "breakout at resistance" buy | That pattern has lost 12 of 13 trades. |
+| Breakout-at-resistance buys | **Left alone for now.** The trade brain would skip them, but it is shadow-only by default (`TRADE_BRAIN_ENFORCE` unset: it was enforced on 12 Oct and reverted on 13 Oct after it blocked a winning up-day). | The pattern has 1 win in 13 on record, but the lab variant `live_buy_no_breakout` made no real difference (-Rs 559 vs -Rs 451 over ~50 trades). |
 | Size | **1 lot**, tighten-then-stop loss budget already in place | Keeps the risk manager's existing behaviour. |
 
 ## 2. What gets parked (kept recording, off the live path)
@@ -41,7 +41,8 @@ Evidence used: closed trades since 24 Sep (`trade_memory.sqlite`), the gate repl
    global, so the only way to keep BANKNIFTY/SENSEX out of live was `ENABLE_BANKNIFTY=false`, which also stops recording their data.
    `LIVE_INSTRUMENTS=NIFTY` now lets only NIFTY send real orders; other indices keep scanning and recording, and paper mode is never
    restricted. (The first idea, journalling the others as paper trades while LIVE, was dropped: those trades would never be
-   trailed or closed in LIVE mode.) Also done: the Rs 3,000-per-lot hard stop and the 3-losing-trades kill switch. To switch on,
+   trailed or closed in LIVE mode.) Also done: the Rs 3,000-per-lot hard stop and the 3-losing-trades kill switch (and the kill switch no longer skips the 15:10 square-off, a gap
+   found while documenting; see `CHANGELOG_2026-10-22_to_24.md` 2.5). To switch on,
    add `LIVE_INSTRUMENTS=NIFTY` to `.env`. Tests: `tests/test_v1_risk_rules.py`.
    Open trades are now re-priced and checked every 5 seconds (was 20); that is close to Dhan's request-rate floor. **Also built
    (2026-10-24):** with `ENABLE_TICK_FEED=true` the option legs of open trades are streamed on the live websocket and a rupee-loss
@@ -50,7 +51,8 @@ Evidence used: closed trades since 24 Sep (`trade_memory.sqlite`), the gate repl
    feed; **still to be confirmed against the real Dhan feed on the first trading day (paper mode)**: that the extra
    subscriptions are accepted and the triggers show up as `loss_stop_tick` lines in the scanner log.
 3. **Switch the lane flags in the running app** (Setup tab, no `.env` editing): futures / stock futures / commodities paper
-   lanes off. No code.
+   lanes off. No code. **DONE 2026-10-24** (saved with `config.set_feature_flag`; also `ENABLE_TICK_FEED=true`). Takes effect at the
+   next server restart.
 4. **Retire dead weight** (after archiving to git history): the lab's `ON_DEMAND` variants nobody reads, the five unused
    heavy libraries (QuantLib, mibian, backtrader, TA-Lib, matplotlib) from the core install, and the legacy
    `options_cpr` paper remnants. Pure deletion, tests prove nothing breaks.

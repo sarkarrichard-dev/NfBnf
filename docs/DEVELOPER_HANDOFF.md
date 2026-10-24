@@ -4,6 +4,10 @@ What is NOT in git, what it holds, and how to rebuild it. Read `CLAUDE.md` first
 (architecture, money-path rules, checks before committing), then `START HERE.md`.
 **No secret values appear here, only setting names.**
 
+Reading order for a new developer: `docs/README.md` (index) -> this file -> `docs/LIVE_PATH_AND_RISK_RULES.md` (how a trade lives and
+dies) -> `docs/RUNBOOK.md` (operating it) -> `docs/CHANGELOG_2026-10-22_to_24.md` (recent changes) -> `docs/PRODUCT_REVIEW.md` and
+`docs/V1_SIMPLIFICATION_PLAN.md` (where the product is going).
+
 ## 1. Run it
 
 ```powershell
@@ -77,6 +81,10 @@ The NSE/MCX holiday list (`index_ai/market_holidays.py`) is hardcoded: refresh i
 - `BUY_OI_AGREES=paper|on|off` (default `paper`): keep a buy only when the OI-flow bias agrees
   (added 2026-10-22). `paper` = applies only when not LIVE.
 - `SELL_SHADOW_STOP`, `SELL_SHADOW_STOP_MULT(S)`: shadow-trade stop multipliers.
+- `LIVE_INSTRUMENTS` (e.g. `NIFTY`): only these indices send real orders while LIVE; unset = all (2026-10-24).
+- `TRAIL_FAST_SECONDS`: how often open trades are re-priced and their stops run (default 5, floor 2).
+- `TRADE_BRAIN_ENFORCE`: unset = the trade brain only records its verdict; `buy`, `sell`, `buy,crypto` or `true` make a SKIP binding for those lanes.
+- `ENABLE_TICK_FEED=true` is needed for tick-driven stops, including the option-leg Rs 3,000 watcher; check `GET /api/tick-feed` (`watched_legs`).
 
 **Data collection:** `ENABLE_MARKET_LOG`, `MARKET_LOG_TICK_DAYS`, `ENABLE_TICK_FEED`, `TICK_FEED_INSTRUMENTS`,
 `ENABLE_SPREAD_SAMPLING`, `SPREAD_SAMPLE_INSTRUMENTS`, `ENABLE_SENSEX`.
@@ -106,3 +114,12 @@ Some flags can be toggled from the dashboard (Setup tab, `POST /api/settings/fea
 - `reference/openalgo/` is a read-only submodule: check it before implementing any Dhan protocol detail.
 - Paper-only flags (`SELL_OI_FLOW`, `BUY_OI_AGREES`) mean paper results differ from live for those rules by design.
 - Windows / PowerShell: use `$env:NAME = "value"`, not `NAME=value`.
+- A tripped live kill switch stops new entries only; the fast trail loop keeps the stops running and `_exits_while_entries_are_off` still squares off at 15:10.
+- Formatter hook: editing a file with the Edit tool can reformat unrelated lines (it happened to `scanner.py` and `server.py`); for money-path files apply
+  exact-match patches by script and check `git diff` shows only the intended hunks.
+
+## 6. Where the tests for the recent work are
+
+`tests/test_api_hardening.py`, `tests/test_v1_risk_rules.py`, `tests/test_option_tick_stop.py`, `tests/test_kill_switch_exits.py`,
+`tests/test_lab_pema_pivot.py`, `tests/test_decisions_today.py`, plus additions to `tests/test_risk.py`, `tests/test_oi_flow_bias.py`,
+`tests/test_strategy_lab.py`. The mapping of each test file to what it proves is in `docs/LIVE_PATH_AND_RISK_RULES.md` section 8.

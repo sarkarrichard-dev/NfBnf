@@ -49,7 +49,7 @@ def feed_status(enabled: bool, connected: bool, stalled: bool, market_open: bool
         return "off"
     if not market_open:
         return "closed"
-    # A dropped connection means stops fall back to the 20-second price check --
+    # A dropped connection means stops fall back to the polled price check (TRAIL_FAST_SECONDS, 5 s) --
     # the same amber the header pill uses.
     return "ok" if connected and not stalled else "slow"
 

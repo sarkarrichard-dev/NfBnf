@@ -1136,6 +1136,24 @@ async def _scan_index(
             )
 
 
+async def _exits_while_entries_are_off(client: DhanClient, cfg: AppSettings) -> None:
+    """The live kill switch stops NEW entries, never the management of positions already open.
+
+    The fast trail loop keeps the stops running on its own clock; this adds the exit stages that
+    otherwise exist only inside the normal cycle, which a tripped switch skips: syncing live order
+    states, closing positions left over from an earlier day, and the 15:10 square-off. Without it a
+    trade open when the switch trips would not be squared off at 15:10, and the broker only
+    auto-closes INTRADAY legs while a short spread leg is MARGIN (DHAN_SELL_PRODUCT_TYPE).
+    """
+    if cfg.risk.trading_mode == "LIVE":
+        from index_ai.dhan_orders import sync_open_live_trades
+
+        await asyncio.to_thread(sync_open_live_trades, client)
+    await _close_stale_session_positions(client, cfg)
+    if is_square_off_window():
+        await _square_off_open(client, cfg)
+
+
 async def _run_loop() -> None:
     global _state
     _log(
@@ -1209,6 +1227,10 @@ async def _run_loop() -> None:
         if ks["active"]:
             _state.last_error = "Kill switch active"
             _log("paused", reason="kill_switch", details=ks["reasons"])
+            try:  # no new entries, but what is already open must still be managed and closed
+                await _exits_while_entries_are_off(DhanClient(cfg.dhan), cfg)
+            except Exception as exc:  # never let this stop the loop
+                _log("stage_error", stage="kill_switch_exits", error=_friendly_error(exc))
             await asyncio.sleep(backoff)
             continue
 

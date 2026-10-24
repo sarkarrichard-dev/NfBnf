@@ -42,6 +42,13 @@ SENSEX — all three, never just one.
   must be named something other than `github` — a global `github` plugin
   already occupies that name and silently shadows a same-named local one.
 
+## Documentation map
+
+`docs/README.md` indexes everything. For the live path (entry gates, exits, kill switch, tick-driven stops) read
+`docs/LIVE_PATH_AND_RISK_RULES.md` before touching `scanner.py`, `executor.py`, `exit.py`, `trailing.py`, `risk*.py` or
+`tick_feed.py`; for operating and going live `docs/RUNBOOK.md`; for recent changes `docs/CHANGELOG_2026-10-22_to_24.md`.
+Update them when behaviour changes.
+
 ## Checks before committing
 
 - `python -m pytest -q` — 1,083 tests, ~4-5 min. Keep it green.

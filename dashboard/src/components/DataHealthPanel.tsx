@@ -44,11 +44,11 @@ function ageText(sec: number | null): string {
 }
 
 const PRICES_SUB: Record<Status, string> = {
-  off: 'Switched off — stops are checked every 20 seconds',
+  off: 'Switched off — stops are checked every few seconds',
   closed: 'Market closed',
   ok: 'Prices arriving',
   slow: 'Prices running late',
-  stale: 'No new prices — stops checked every 20 seconds',
+  stale: 'No new prices — stops checked every few seconds',
   none: 'No prices received yet',
 }
 
@@ -88,7 +88,7 @@ function feedSub(d: DataHealth['feed']): string {
     case 'ok':
       return `Working · ${d.reconnects} reconnects since start`
     case 'slow':
-      return 'Reconnecting — stops checked every 20 seconds'
+      return 'Reconnecting — stops checked every few seconds'
     default:
       return 'No status yet'
   }
