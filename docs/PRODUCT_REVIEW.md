@@ -70,28 +70,33 @@ Plain language first, file locations in brackets for the developer.
 
 Severity: **High** = could lose money or corrupt records; **Medium** = reliability or safety gap; **Low** = hygiene.
 
-### H1. A failed broker close can be recorded as "closed at Rs 0"  (High)
+### H1. A failed broker close can be recorded as "closed at Rs 0"  (High) — FIXED 2026-10-24
 `POST /api/outcome` [`server.py:2161-2198`] tries to close the trade at Dhan. If that call fails for any
 reason, the error is thrown away (`except Exception: pass`) and the code carries on to
 `record_trade_outcome(pnl = 0)`, which marks the trade **closed with zero P&L while the live position may
 still be open at the broker.** Nothing in the dashboard or tests calls this endpoint, so it looks like a
 leftover, but anyone who can reach the server can call it.
-**Fix:** delete the endpoint, or make it use the same guarded close path as the dashboard's Close button and
-return an error when the broker call fails. Add a test.
+**Fixed:** a failed broker close now returns an error (502) and leaves the trade open; a live trade with no broker
+connection is refused (409) unless the caller supplies the real P&L after closing it on Dhan; the work runs on a worker
+thread. Tests: `tests/test_api_hardening.py`.
 
-### H2. Slow broker calls freeze the whole app  (High)
+### H2. Slow broker calls freeze the whole app  (High) — FIXED 2026-10-24
 Your own rule says "never put blocking I/O in an `async def` handler" (it has bitten twice before). These
 handlers still do it, calling the broker or doing heavy work directly on the event loop [`server.py`]:
-`/api/execute` (1990-), `/api/trades/check-trails` (2015-2040, a loop of broker calls plus closes),
+`/api/trades/check-trails` (a loop of broker calls plus closes),
 `/api/analyze` (1960-1963), `/api/outcome`, `/api/trades/cleanup` (862-863), `/api/learning/hf-sync`
 (a network upload, 1825), `/api/learning/retrain-ml` (CPU training, 1852), `/api/research/backtest-dhan`
-(1315), and `/api/auth/setup` (a public-IP lookup, 1131). While one of these waits, **nothing else runs:
+(1315), `/api/auth/setup` (a public-IP lookup, 1131), all the Dhan login handlers, `/api/auto/start`, the
+background token-renewal and candle-cache loops, and a few learning endpoints. **Correction:** an earlier draft of this
+review also listed `/api/execute`; that one was already correct (it runs on a worker thread with per-instrument locks). While one of these waits, **nothing else runs:
 dashboard polls, the scanner, and the tick-driven stop logic.** The Dhan client's own comment records
 25-second waits with 4 retries.
-**Fix:** wrap each in `await asyncio.to_thread(...)`, as the futures-close handlers already do. Small change,
-big reliability win. Add a test that fails if a handler blocks (the AST scan used here can be turned into one).
+**Fixed:** every one now runs on a worker thread. Two details matter: the manual trail check takes the scanner's own
+`_trail_lock` so there is still only one closer per position, and the login handlers keep `queue_bootstrap_scanner()`
+on the main loop (it silently does nothing off-loop). Tests: a loop-heartbeat test that fails if a handler stalls the
+loop, and a code scan that fails if anyone adds a blocking call to an async handler.
 
-### H3. Protection depends entirely on one optional password  (Medium locally, High if exposed)
+### H3. Protection depends entirely on one optional password  (Medium locally, High if exposed) — PARTLY FIXED 2026-10-24
 When `DASHBOARD_PASSWORD` is set, a single gate covers every route except the health check (cloud mode and
 subscriber instances refuse to start without it), and that gate is done well. **When it is not set, which is
 the normal state on your PC, nothing protects the API itself.** Of 34 POST endpoints only 4 also sit behind the
@@ -100,9 +105,11 @@ optional `ADMIN_API_SECRET` (which is off unless set, and compared with a plain 
 `/api/auto/stop`, `/api/settings/features`, `/api/auth/renew-token`, `/api/learning/cleanup`. Arming live orders
 is separately protected, which is good, but with "Share on Tailnet" enabled and no password, anyone on that
 network can close all positions or start the scanner.
-**Fix:** refuse to listen on anything except 127.0.0.1 unless a password is set; make the admin secret
-mandatory for money-moving endpoints; use `secrets.compare_digest` for it. Minor: the failed-login table
-(`_auth_fails`) is never pruned for addresses that stop trying.
+**Fixed:** with no password set, anything that changes state is now refused unless it comes from this machine (a
+`*.ts.net` Host or a Tailscale header counts as remote), so a shared dashboard is read-only until a password is set;
+the admin-secret check now uses `secrets.compare_digest`; `Share on Tailnet.cmd` says so. **Not done, on purpose:**
+making `ADMIN_API_SECRET` mandatory would break the dashboard's own arm/disarm buttons until the front end sends the
+header. Minor and still open: the failed-login table (`_auth_fails`) is never pruned for addresses that stop trying.
 
 ### M1. Silent failures on the money path  (Medium)
 20 places in the order, exit, reconcile and executor code swallow errors with a bare `pass`/`continue`.

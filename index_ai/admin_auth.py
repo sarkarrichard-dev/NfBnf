@@ -17,6 +17,7 @@ it unset keeps today's behavior exactly as it is.
 from __future__ import annotations
 
 import os
+import secrets
 
 from fastapi import HTTPException, Request
 
@@ -28,7 +29,7 @@ def require_admin_secret(request: Request) -> None:
     if not expected:
         return  # opt-in, same pattern as every other off-by-default flag here
     got = request.headers.get(ADMIN_SECRET_HEADER, "")
-    if got != expected:
+    if not secrets.compare_digest(got.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(403, "Missing or incorrect admin secret.")
 
 

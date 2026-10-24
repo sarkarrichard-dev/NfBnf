@@ -20,7 +20,9 @@ SENSEX — all three, never just one.
   (read before `.env` was loaded, always empty). In cloud mode
   (`PUBLIC_DEPLOY=true`) the server now refuses to start without a 12+ char
   password or a `WORKER_TOKEN`; `/api/health` stays open for probes; 10 wrong
-  attempts locks an address out 15 min. This means Claude generally can't hit
+  attempts locks an address out 15 min. **With no password set, state-changing
+  requests from anything but this machine (a `*.ts.net` Host or a Tailscale header) get a 403** (2026-10-24), so
+  a Tailnet-shared dashboard is read-only until `DASHBOARD_PASSWORD` is set. This means Claude generally can't hit
   the local API directly anymore without the password — ask the user to read
   it from `.env` rather than trying to bypass it.
 - **Per-subscriber files go under `config.TENANT_DIR`** (`memory/` for Richard's
@@ -84,7 +86,8 @@ tick-driven stop triggering (`on_index_tick`, needs `ENABLE_TICK_FEED=true`).
   needs the exact phrase `ARM LIVE ORDERS`; switching to Paper always disarms.
 - **Never put blocking I/O in an `async def` handler** — a sync SQLite write or
   `.env` write stalls the whole event loop and every concurrent dashboard poll.
-  Use `asyncio.to_thread`. This has bitten twice.
+  Use `asyncio.to_thread`. This has bitten twice. `tests/test_api_hardening.py` now fails if a blocking call
+  appears directly in an async handler (and keep `queue_bootstrap_scanner()` on the loop: it does nothing off-loop).
 - Read-modify-write on a shared file or the lots setting needs a lock, and the
   client should send an absolute value, not a delta.
 - The futures paper lanes default ON (`ENABLE_FUTURES_PAPER` /

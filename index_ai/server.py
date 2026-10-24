@@ -14,7 +14,7 @@ import httpx
 import pandas as pd
 import uvicorn
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from urllib.parse import quote
 from fastapi.staticfiles import StaticFiles
 
@@ -129,7 +129,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                 continue
             cfg = settings()
             if cfg.dhan.ready:
-                auto_refresh_dhan_token(cfg.dhan, reason="background_poll")
+                await asyncio.to_thread(
+                    auto_refresh_dhan_token, cfg.dhan, reason="background_poll"
+                )
 
     init_db()
     reconcile_all_trade_lots()
@@ -171,7 +173,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             if not cfg.dhan.ready:
                 continue
             try:
-                sync_all_configured(DhanClient(cfg.dhan), interval=candle_interval_minutes())
+                await asyncio.to_thread(
+                    sync_all_configured,
+                    DhanClient(cfg.dhan),
+                    interval=candle_interval_minutes(),
+                )
             except Exception:
                 pass
 
@@ -511,6 +517,44 @@ if SHARED_READ_ONLY and len(_DASHBOARD_PW) < 12:
         "Its controls must never be reachable without a password."
     )
 
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "testserver"})
+
+
+def _is_local_host(host_header: str) -> bool:
+    h = (host_header or "").strip().lower()
+    if h.startswith("["):  # [::1]:8000
+        h = h[1 : h.find("]")] if "]" in h else h
+    elif h.count(":") == 1:  # name:port
+        h = h.split(":", 1)[0]
+    return h in _LOCAL_HOSTS
+
+
+@app.middleware("http")
+async def _no_remote_changes_without_password(request: Request, call_next):  # type: ignore[no-untyped-def]
+    """Without DASHBOARD_PASSWORD the API has no login, so only this machine may change anything.
+    Reached through `tailscale serve` (a *.ts.net Host, or a Tailscale-User-Login header) the
+    dashboard stays viewable, but every button that writes is refused until a password is set.
+    With a password set this does nothing: the Basic gate below covers every route."""
+    if (
+        not _DASHBOARD_PW
+        and request.method not in {"GET", "HEAD", "OPTIONS"}
+        and (
+            not _is_local_host(request.headers.get("host", ""))
+            or "tailscale-user-login" in request.headers
+        )
+    ):
+        return JSONResponse(
+            status_code=403,
+            content={
+                "detail": (
+                    "Read-only while shared: set DASHBOARD_PASSWORD (12+ characters) in .env "
+                    "and restart to allow changes from another device."
+                )
+            },
+        )
+    return await call_next(request)
+
+
 _AUTH_OPEN_PATHS = frozenset({"/api/health"})
 _AUTH_MAX_FAILS, _AUTH_WINDOW_S = 10, 15 * 60
 _auth_fails: dict[str, list[float]] = {}
@@ -619,7 +663,7 @@ def _oauth_token_from_request(request: Request, token_id: str | None) -> str | N
     return None
 
 
-def _dhan_oauth_redirect(request: Request, token_id: str | None) -> RedirectResponse:
+async def _dhan_oauth_redirect(request: Request, token_id: str | None) -> RedirectResponse:
     raw = _oauth_token_from_request(request, token_id)
     parsed = parse_oauth_callback_value(raw)
     if not parsed:
@@ -629,8 +673,8 @@ def _dhan_oauth_redirect(request: Request, token_id: str | None) -> RedirectResp
         )
         return RedirectResponse(url=f"/?dhan_auth=error&detail={detail}", status_code=302)
     try:
-        reconcile_env_with_jwt()
-        save_token_from_user_input(settings().dhan, parsed)
+        await asyncio.to_thread(reconcile_env_with_jwt)
+        await asyncio.to_thread(save_token_from_user_input, settings().dhan, parsed)
         clear_auth_block()
         queue_bootstrap_scanner()
         return RedirectResponse(url="/?dhan_auth=success", status_code=302)
@@ -645,7 +689,7 @@ async def dhan_oauth_callback(
     token_id: str | None = Query(None, alias="tokenId"),
 ) -> RedirectResponse:
     """Dhan OAuth redirect target — exchanges tokenId and opens the dashboard."""
-    return _dhan_oauth_redirect(request, token_id)
+    return await _dhan_oauth_redirect(request, token_id)
 
 
 @app.get("/callback", include_in_schema=False)
@@ -654,7 +698,7 @@ async def dhan_oauth_callback_short(
     token_id: str | None = Query(None, alias="tokenId"),
 ) -> RedirectResponse:
     """Alias when redirect URL is http://127.0.0.1:8000/callback"""
-    return _dhan_oauth_redirect(request, token_id)
+    return await _dhan_oauth_redirect(request, token_id)
 
 
 def _dhan_setup_message() -> str:
@@ -771,7 +815,7 @@ def ops_status() -> dict[str, Any]:  # sync
 async def ops_scan_preview(instrument: str = Query("NIFTY")) -> dict[str, Any]:
     from index_ai.ops_status import preview_scan
 
-    return preview_scan(instrument)
+    return await asyncio.to_thread(preview_scan, instrument)
 
 
 @app.get("/api/status", include_in_schema=False)
@@ -843,7 +887,7 @@ def analytics(  # sync: SQLite + pandas (+ Dhan when enrich_mtm) — Starlette t
 async def trades_cleanup_preview() -> dict[str, Any]:
     from index_ai.trade_cleanup import scan_trade_cleanup
 
-    return scan_trade_cleanup()
+    return await asyncio.to_thread(scan_trade_cleanup)
 
 
 @app.post("/api/trades/cleanup", include_in_schema=False)
@@ -859,8 +903,8 @@ async def trades_cleanup(payload: dict[str, Any] = Body(default_factory=dict)) -
             detail="Set confirm=true to delete trades.",
         )
     if trade_ids:
-        return run_trade_cleanup(trade_ids=trade_ids, dry_run=dry_run)
-    return run_trade_cleanup(dry_run=dry_run)
+        return await asyncio.to_thread(run_trade_cleanup, trade_ids=trade_ids, dry_run=dry_run)
+    return await asyncio.to_thread(run_trade_cleanup, dry_run=dry_run)
 
 
 @app.get("/api/trades/recent", include_in_schema=False)
@@ -1128,7 +1172,9 @@ async def auth_setup() -> dict[str, Any]:
     from index_ai.dhan_network import dhan_order_ip_whitelist_hint, fetch_public_ip
 
     out = auth_setup_checklist(settings().dhan)
-    out["order_ip_whitelist"] = dhan_order_ip_whitelist_hint(fetch_public_ip())
+    out["order_ip_whitelist"] = dhan_order_ip_whitelist_hint(
+        await asyncio.to_thread(fetch_public_ip)
+    )
     return out
 
 
@@ -1176,7 +1222,7 @@ def dhan_set_credentials(
 @app.post("/api/auth/generate-consent", include_in_schema=False)
 async def auth_generate_consent() -> dict[str, Any]:
     try:
-        return generate_consent(settings().dhan)
+        return await asyncio.to_thread(generate_consent, settings().dhan)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1186,12 +1232,14 @@ async def auth_consume_consent(
     payload: dict[str, Any] = Body(default_factory=dict),
 ) -> dict[str, Any]:
     try:
-        reconcile_env_with_jwt()
-        result = save_token_from_user_input(settings().dhan, str(payload.get("token_id") or ""))
+        await asyncio.to_thread(reconcile_env_with_jwt)
+        result = await asyncio.to_thread(
+            save_token_from_user_input, settings().dhan, str(payload.get("token_id") or "")
+        )
         clear_auth_block()
         queue_bootstrap_scanner()
         cfg = settings()
-        health = check_dhan_health(cfg.dhan)
+        health = await asyncio.to_thread(check_dhan_health, cfg.dhan)
         return {**result, "health": health, "jwt": jwt_token_status(cfg.dhan.access_token)}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1201,7 +1249,7 @@ async def auth_consume_consent(
 async def auth_verify_token() -> dict[str, Any]:
     """Confirm DHAN_ACCESS_TOKEN works against Dhan /profile."""
     try:
-        return verify_access_token(settings().dhan)
+        return await asyncio.to_thread(verify_access_token, settings().dhan)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1212,7 +1260,7 @@ async def auth_health(payload: dict[str, Any] = Body(default_factory=dict)) -> d
     token_raw = str(payload.get("token_id") or payload.get("token") or "").strip()
     if token_raw:
         try:
-            save_token_from_user_input(settings().dhan, token_raw)
+            await asyncio.to_thread(save_token_from_user_input, settings().dhan, token_raw)
             clear_auth_block()
             queue_bootstrap_scanner()
         except Exception as exc:
@@ -1224,21 +1272,21 @@ async def auth_health(payload: dict[str, Any] = Body(default_factory=dict)) -> d
                     "Paste the full eyJ… JWT from Dhan Web (no spaces or line breaks), then Verify again.",
                 ],
             }
-    return check_dhan_health(settings().dhan)
+    return await asyncio.to_thread(check_dhan_health, settings().dhan)
 
 
 @app.post("/api/auth/renew-token", include_in_schema=False)
 async def auth_renew_token() -> dict[str, Any]:
     cfg = settings()
     try:
-        result = renew_access_token(cfg.dhan)
+        result = await asyncio.to_thread(renew_access_token, cfg.dhan)
     except Exception as renew_exc:
         from index_ai.dhan_auth import totp_credentials_configured
 
         if not totp_credentials_configured():
             raise HTTPException(status_code=400, detail=str(renew_exc)) from renew_exc
         try:
-            result = generate_access_token_via_totp(cfg.dhan)
+            result = await asyncio.to_thread(generate_access_token_via_totp, cfg.dhan)
         except Exception as totp_exc:
             raise HTTPException(
                 status_code=400,
@@ -1249,7 +1297,7 @@ async def auth_renew_token() -> dict[str, Any]:
     cfg = settings()
     return {
         **result,
-        "health": check_dhan_health(cfg.dhan),
+        "health": await asyncio.to_thread(check_dhan_health, cfg.dhan),
         "jwt": jwt_token_status(cfg.dhan.access_token),
     }
 
@@ -1258,13 +1306,13 @@ async def auth_renew_token() -> dict[str, Any]:
 async def auth_totp_login() -> dict[str, Any]:
     """Mint a fresh WEB access token using DHAN_PIN + DHAN_TOTP_SECRET (no browser)."""
     try:
-        result = generate_access_token_via_totp(settings().dhan)
+        result = await asyncio.to_thread(generate_access_token_via_totp, settings().dhan)
         clear_auth_block()
         queue_bootstrap_scanner()
         cfg = settings()
         return {
             **result,
-            "health": check_dhan_health(cfg.dhan),
+            "health": await asyncio.to_thread(check_dhan_health, cfg.dhan),
             "jwt": jwt_token_status(cfg.dhan.access_token),
         }
     except Exception as exc:
@@ -1289,7 +1337,7 @@ async def research_backtest_dhan(
     cfg = settings()
     if not cfg.dhan.ready:
         raise HTTPException(status_code=400, detail=_dhan_setup_message())
-    health = check_dhan_health(cfg.dhan, use_cache=True)
+    health = await asyncio.to_thread(check_dhan_health, cfg.dhan, use_cache=True)
     if not health.get("charts_ok"):
         raise HTTPException(
             status_code=400,
@@ -1312,7 +1360,8 @@ async def research_backtest_dhan(
 
     client = DhanClient(cfg.dhan)
     try:
-        return run_dhan_intraday_backtest(
+        return await asyncio.to_thread(
+            run_dhan_intraday_backtest,
             client,
             cfg,
             instrument_key=instrument,
@@ -1336,7 +1385,7 @@ async def research_sync_candle_cache() -> dict[str, Any]:
 
     client = DhanClient(cfg.dhan)
     try:
-        return sync_candle_cache(client)
+        return await asyncio.to_thread(sync_candle_cache, client)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1345,7 +1394,7 @@ async def research_sync_candle_cache() -> dict[str, Any]:
 async def research_candle_cache_status() -> dict[str, Any]:
     from index_ai.candle_cache import cache_status
 
-    return cache_status()
+    return await asyncio.to_thread(cache_status)
 
 
 @app.get("/api/heatmap", include_in_schema=False)
@@ -1809,27 +1858,40 @@ async def learning_optimize_api() -> dict[str, Any]:
     """Recompute learning + OI/strategy insights from closed trades and journal."""
     from index_ai.oi_learning import analyze_oi_outcomes
 
-    learned = update_learning()
-    return {
-        "learned": learned,
-        "oi_insights": analyze_oi_outcomes(),
-        "strategy_tuning": strategy_tuning_summary(),
-        "message": "Learning and OI insights refreshed from trade history.",
-    }
+    def _run() -> dict[str, Any]:
+        learned = update_learning()
+        return {
+            "learned": learned,
+            "oi_insights": analyze_oi_outcomes(),
+            "strategy_tuning": strategy_tuning_summary(),
+            "message": "Learning and OI insights refreshed from trade history.",
+        }
+
+    return await asyncio.to_thread(_run)
 
 
 @app.post("/api/learning/hf-sync", include_in_schema=False)
 async def learning_hf_sync() -> dict[str, Any]:
     from index_ai.hf_learning import sync_hf_dataset, update_hf_learning
 
-    return {"dataset": sync_hf_dataset(), "hf": update_hf_learning(), "learning": learning_report()}
+    def _run() -> dict[str, Any]:
+        return {
+            "dataset": sync_hf_dataset(),
+            "hf": update_hf_learning(),
+            "learning": learning_report(),
+        }
+
+    return await asyncio.to_thread(_run)
 
 
 @app.post("/api/learning/hf-upload", include_in_schema=False)
 async def learning_hf_upload() -> dict[str, Any]:
     from index_ai.hf_learning import upload_dataset_to_hub
 
-    return {"upload": upload_dataset_to_hub(), "learning": learning_report()}
+    def _run() -> dict[str, Any]:
+        return {"upload": upload_dataset_to_hub(), "learning": learning_report()}
+
+    return await asyncio.to_thread(_run)
 
 
 @app.post("/api/learning/hf-score", include_in_schema=False)
@@ -1837,7 +1899,8 @@ async def learning_hf_score(payload: dict[str, Any] = Body(default_factory=dict)
     """Score a hypothetical setup (debug / preview FinBERT)."""
     from index_ai.hf_learning import score_setup_hf
 
-    return score_setup_hf(
+    return await asyncio.to_thread(
+        score_setup_hf,
         payload.get("signal") or {},
         payload.get("option"),
         str(payload.get("instrument") or "NIFTY"),
@@ -1849,10 +1912,12 @@ async def learning_retrain_ml() -> dict[str, Any]:
     """Force retrain the outcome classifier from closed trades in the journal."""
     from index_ai.ml_outcomes import train_outcome_model
 
-    ml = train_outcome_model(force=True)
     from index_ai.learning import learning_report
 
-    return {"ml": ml, "learning": learning_report()}
+    def _run() -> dict[str, Any]:
+        return {"ml": train_outcome_model(force=True), "learning": learning_report()}
+
+    return await asyncio.to_thread(_run)
 
 
 @app.post("/api/learning/cleanup", include_in_schema=False)
@@ -1860,8 +1925,10 @@ async def learning_cleanup() -> dict[str, Any]:
     """Remove test/automation feedback and recompute confidence gates from real trades only."""
     from index_ai.learning import purge_test_learning_data
 
-    removed = purge_test_learning_data()
-    return {"removed": removed, "learning": learning_report()}
+    def _run() -> dict[str, Any]:
+        return {"removed": purge_test_learning_data(), "learning": learning_report()}
+
+    return await asyncio.to_thread(_run)
 
 
 @app.post("/api/auto/start", include_in_schema=False)
@@ -1869,14 +1936,14 @@ async def auto_start(payload: dict[str, Any] = Body(default_factory=dict)) -> di
     token_raw = str(payload.get("token_id") or payload.get("token") or "").strip()
     if token_raw:
         try:
-            save_token_from_user_input(settings().dhan, token_raw)
+            await asyncio.to_thread(save_token_from_user_input, settings().dhan, token_raw)
             clear_auth_block()
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Could not save token: {exc}") from exc
     cfg = settings()
     if not cfg.dhan.ready:
         raise HTTPException(status_code=400, detail=_dhan_setup_message())
-    health = check_dhan_health(cfg.dhan)
+    health = await asyncio.to_thread(check_dhan_health, cfg.dhan)
     if not health.get("token_ok"):
         detail = "; ".join(health.get("issues") or ["Dhan token not accepted."])
         actions = health.get("actions") or []
@@ -1938,6 +2005,11 @@ async def live_plan(payload: dict[str, Any] = Body(default_factory=dict)) -> dic
 
 @app.post("/api/analyze", include_in_schema=False)
 async def analyze(payload: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
+    # Dhan chain calls + pandas: a worker thread, never the event loop
+    return await asyncio.to_thread(_analyze_sync, payload)
+
+
+def _analyze_sync(payload: dict[str, Any]) -> dict[str, Any]:
     cfg = settings()
     client = DhanClient(cfg.dhan)
     instrument = get_instrument(str(payload.get("instrument") or "NIFTY"))
@@ -2012,6 +2084,16 @@ async def check_trailing_stops(
     payload: dict[str, Any] = Body(default_factory=dict),
 ) -> dict[str, Any]:
     """Update trailing stops on open trades using latest index price from Dhan."""
+    # Same lock the scanner's own trail checks take: never two closers on one position.
+    # The broker calls run on a worker thread so the event loop (dashboard polls, tick
+    # stops) keeps moving while they wait.
+    from index_ai.scanner import _trail_lock
+
+    async with _trail_lock:
+        return await asyncio.to_thread(_check_trailing_stops_sync, payload)
+
+
+def _check_trailing_stops_sync(payload: dict[str, Any]) -> dict[str, Any]:
     cfg = settings()
     if not cfg.dhan.ready:
         raise HTTPException(status_code=400, detail=_dhan_setup_message())
@@ -2160,12 +2242,17 @@ async def feedback(payload: dict[str, Any] = Body(default_factory=dict)) -> dict
 
 @app.post("/api/outcome", include_in_schema=False)
 async def outcome(payload: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
+    # Blocking broker + SQLite work: a worker thread, like the dashboard's Close button.
+    return await asyncio.to_thread(_record_outcome_sync, payload)
+
+
+def _record_outcome_sync(payload: dict[str, Any]) -> dict[str, Any]:
     trade_id = str(payload.get("trade_id") or "").strip()
     if not trade_id:
         raise HTTPException(status_code=400, detail="trade_id is required")
     pnl_override = payload.get("pnl")
     cfg = settings()
-    from index_ai.learning import _row_to_trade, connect
+    from index_ai.learning import _row_to_trade, connect, is_live_trade
 
     with connect() as db:
         row = db.execute("SELECT * FROM trades WHERE id = ?", (trade_id,)).fetchone()
@@ -2175,20 +2262,39 @@ async def outcome(payload: dict[str, Any] = Body(default_factory=dict)) -> dict[
     if trade.get("pnl") is not None and pnl_override is None:
         raise HTTPException(status_code=400, detail="Trade already closed")
 
-    if trade.get("pnl") is None and pnl_override is None and cfg.dhan.ready:
-        try:
-            from index_ai.exit import close_open_trade
+    if trade.get("pnl") is None and pnl_override is None:
+        if cfg.dhan.ready:
+            try:
+                from index_ai.exit import close_open_trade
 
-            client = DhanClient(cfg.dhan)
-            result = close_open_trade(
-                trade,
-                client=client,
-                app_settings=cfg,
-                reason=str(payload.get("note") or "Manual close from dashboard"),
+                client = DhanClient(cfg.dhan)
+                result = close_open_trade(
+                    trade,
+                    client=client,
+                    app_settings=cfg,
+                    reason=str(payload.get("note") or "Manual close from dashboard"),
+                )
+                return {"close": result, "learned": result.get("learned")}
+            except Exception as exc:
+                # Never fall through to "closed at Rs 0": the position may still be open at the broker.
+                logging.getLogger(__name__).exception(
+                    "outcome: broker close failed for %s", trade_id
+                )
+                raise HTTPException(
+                    status_code=502,
+                    detail=(
+                        f"Could not close trade {trade_id} at the broker ({exc}). "
+                        "The trade was left open and nothing was recorded."
+                    ),
+                ) from exc
+        if is_live_trade(trade):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This is a live trade and the broker is not connected, so it cannot be "
+                    "closed here. Close it on Dhan, then send the real pnl."
+                ),
             )
-            return {"close": result, "learned": result.get("learned")}
-        except Exception:
-            pass
 
     learned = record_trade_outcome(
         trade_id=trade_id,

@@ -70,6 +70,13 @@ echo   3. the DASHBOARD_PASSWORD if you set one in .env
 echo.
 echo Keep this PC on and the QuantHawk server running (Start Index Options AI.cmd).
 echo.
+findstr /r /c:"^DASHBOARD_PASSWORD=............" "%~dp0.env" >nul 2>nul
+if errorlevel 1 (
+  echo NOTE: no DASHBOARD_PASSWORD ^(12+ characters^) in .env, so the shared dashboard is
+  echo       READ-ONLY: your team can look, but every button that changes something is
+  echo       refused. Add DASHBOARD_PASSWORD=... to .env and restart the server to allow it.
+  echo.
+)
 pause
 exit /b 0
 
