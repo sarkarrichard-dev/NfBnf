@@ -952,6 +952,21 @@ def today_live_consecutive_loss_streak() -> int:
     return _today_consecutive_loss_streak(live_only=True)
 
 
+def today_live_losing_trades() -> int:
+    """How many live closed trades lost money today, wins in between or not (the kill switch's
+    "3 losses a day")."""
+    today = today_ist_date()
+    with connect() as db:
+        rows = db.execute(
+            "SELECT mode, status, pnl FROM trades "
+            "WHERE substr(created_at, 1, 10) = ? AND pnl IS NOT NULL",
+            (today,),
+        ).fetchall()
+    return sum(
+        1 for r in rows if is_live_trade({"mode": r["mode"], "status": r["status"]}) and float(r["pnl"]) < 0
+    )
+
+
 def _today_consecutive_loss_streak(*, live_only: bool) -> int:
     today = today_ist_date()
     with connect() as db:

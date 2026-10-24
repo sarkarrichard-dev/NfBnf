@@ -75,8 +75,10 @@ INDEX_SCAN_CONCURRENCY = int(os.getenv("INDEX_SCAN_CONCURRENCY", "1"))
 TRAIL_INDEX_GAP_SECONDS = 0.8
 # Open positions are re-priced and their stops/trails checked on their own
 # fast loop, not only once per full index scan (which takes ~3 min with all
-# three indices + option chains). Richard, 2026-09-24: must be under 60s.
-TRAIL_FAST_SECONDS = 20
+# three indices + option chains). Richard, 2026-09-24: must be under 60s; 2026-10-24: 20s is too
+# long for the Rs 3,000 per-lot hard stop (it needs fresh option prices), so 5s. Dhan's LTP
+# endpoints allow about one request per second and a check makes ~2, so do not go below 2.
+TRAIL_FAST_SECONDS = max(2, int(os.getenv("TRAIL_FAST_SECONDS", "5")))
 BOOT_AUTO_START_DELAY_SECONDS = 1.5
 # If the internet is down when the server boots (common right after the PC wakes or starts),
 # keep trying instead of giving up for the whole trading day (1 Oct 2026: no scanner, no
@@ -520,7 +522,7 @@ _trail_lock = asyncio.Lock()
 # --- tick-driven stops (Richard, 2026-09-28) -----------------------------------
 # The live index tick feed moves each open trade's 1:1 trail with every tick
 # and fires the close check the moment a tick crosses the stop, instead of
-# waiting for the next 20s check (which stays as the fallback if the feed
+# waiting for the next fast check (which stays as the fallback if the feed
 # drops). Nothing here closes a trade by itself: it only triggers
 # _check_trails, which re-prices and closes through the normal path.
 _tick_stops: dict[str, list[dict[str, float]]] = {}  # index -> [{dir, dist, best}]

@@ -34,11 +34,19 @@ Evidence used: closed trades since 24 Sep (`trade_memory.sqlite`), the gate repl
 
 ## 3. The steps, in order (each is small and reversible)
 
-1. **Decide the numbers** (you): daily loss cap in rupees, lots (1), who gets the Telegram alerts, review day each week.
-2. **Per-index live allowlist (one small code change on the money path).** Today `TRADING_MODE=LIVE` is global, so the only
-   way to keep BANKNIFTY/SENSEX out of live is `ENABLE_BANKNIFTY=false`, which also stops recording their data. Add
-   `LIVE_INSTRUMENTS=NIFTY`: any other index keeps scanning and paper-journals, but never sends an order. Built test-first,
-   reviewed with the trading-safety reviewer, default behaviour unchanged when the setting is absent.
+1. **Decide the numbers** (you). **Decided 2026-10-24:** max loss Rs 3,000 per lot per trade (hard stop on every open trade, both
+   lanes); kill switch after 3 losing trades in a day (any 3, wins in between do not reset it); which also bounds the day at about
+   Rs 9,000 per lot, matching the existing daily budget. Still open: who gets the Telegram alerts, review day each week.
+2. **Per-index live allowlist and the two risk rules. DONE 2026-10-24 (in code; paper mode, nothing live).** Today `TRADING_MODE=LIVE` is
+   global, so the only way to keep BANKNIFTY/SENSEX out of live was `ENABLE_BANKNIFTY=false`, which also stops recording their data.
+   `LIVE_INSTRUMENTS=NIFTY` now lets only NIFTY send real orders; other indices keep scanning and recording, and paper mode is never
+   restricted. (The first idea, journalling the others as paper trades while LIVE, was dropped: those trades would never be
+   trailed or closed in LIVE mode.) Also done: the Rs 3,000-per-lot hard stop and the 3-losing-trades kill switch. To switch on,
+   add `LIVE_INSTRUMENTS=NIFTY` to `.env`. Tests: `tests/test_v1_risk_rules.py`.
+   Open trades are now re-priced and checked every 5 seconds (was 20); that is close to Dhan's request-rate floor. **Proposed next
+   (not built):** watch the option legs of open trades on the live websocket feed and trigger the same close check the moment
+   the rupee loss reaches the limit, for sub-second reaction. It only adds a trigger (the close path is unchanged), and falls
+   back to the 5-second check if the feed is off; it can only be proven against the live feed on a trading day.
 3. **Switch the lane flags in the running app** (Setup tab, no `.env` editing): futures / stock futures / commodities paper
    lanes off. No code.
 4. **Retire dead weight** (after archiving to git history): the lab's `ON_DEMAND` variants nobody reads, the five unused

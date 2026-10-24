@@ -81,6 +81,10 @@ tick-driven stop triggering (`on_index_tick`, needs `ENABLE_TICK_FEED=true`).
   Crypto has its own separate point trail, `crypto/strategies/trailing.py`
   (`point_trail_pct`, default 1.6% of entry price).
 
+- **v1 risk rules (2026-10-24, Richard):** every open trade has a hard stop at Rs 3,000 per lot x its lots
+  (`trailing.max_loss_exit`, both lanes; checked every `TRAIL_FAST_SECONDS` = 5s, was 20s, so a fast move can still overshoot it); the live kill switch trips on any
+  3 losing trades in a day (`risk.kill_switch_state`, was 3 in a row); `LIVE_INSTRUMENTS=NIFTY` lets only listed indices send
+  real orders while LIVE (`execution_safety`, unset = all, paper never restricted). Tests: `tests/test_v1_risk_rules.py`.
 - **Two independent locks arm real orders**: `TRADING_MODE=LIVE` *and*
   `ALLOW_LIVE_TRADING=true`. Both are read in `_build_risk_settings`. Arming
   needs the exact phrase `ARM LIVE ORDERS`; switching to Paper always disarms.

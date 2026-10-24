@@ -39,17 +39,21 @@ def test_kill_switch_scales_daily_loss_with_lots(monkeypatch) -> None:
     assert ks2["triggered"] is True
 
 
-def test_kill_switch_consecutive_losses_not_total(monkeypatch) -> None:
+def test_kill_switch_counts_any_three_losing_trades_not_only_a_streak(monkeypatch) -> None:
+    """Richard, 2026-10-24: "max 3 losses a day then kill switch" -- wins in between do not reset it."""
     monkeypatch.setattr("index_ai.risk.today_live_realized_pnl", lambda: -500.0)
-    monkeypatch.setattr("index_ai.risk.today_live_consecutive_loss_streak", lambda: 3)
+    monkeypatch.setattr("index_ai.risk.today_live_consecutive_loss_streak", lambda: 1)
+    monkeypatch.setattr("index_ai.risk.today_live_losing_trades", lambda: 3)
     ks = kill_switch_state(_risk(trading_mode="LIVE"))
     assert ks["triggered"] is True
-    assert any("consecutive" in r.lower() for r in ks["reasons"])
+    assert ks["active"] is True
+    assert any("losing trades today" in r.lower() for r in ks["reasons"])
+    assert ks["today_losing_trades"] == 3
 
 
 def test_kill_switch_not_active_in_paper(monkeypatch) -> None:
     monkeypatch.setattr("index_ai.risk.today_live_realized_pnl", lambda: -7000.0)
-    monkeypatch.setattr("index_ai.risk.today_live_consecutive_loss_streak", lambda: 3)
+    monkeypatch.setattr("index_ai.risk.today_live_losing_trades", lambda: 3)
     ks = kill_switch_state(_risk(trading_mode="PAPER"))
     assert ks["triggered"] is True
     assert ks["active"] is False
