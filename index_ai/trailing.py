@@ -178,19 +178,24 @@ def _is_long_premium(action: str, transaction_type: str) -> bool:
     return action.upper() in ("BUY_CALL", "BUY_PUT") and transaction_type.upper() == "BUY"
 
 
+def trade_loss_limit(trade: dict[str, Any]) -> tuple[int, float]:
+    """(lots, rupee loss limit) for one open trade: Rs 3,000 per lot x the lots it was opened with."""
+    option = trade.get("option") or {}
+    inst = get_instrument(str(trade.get("instrument") or option.get("instrument") or "NIFTY"))
+    qty = int(option.get("quantity") or 0)
+    lots = max(1, round(qty / inst.lot_size)) if qty > 0 and inst.lot_size else 1
+    return lots, max_loss_per_trade(lots)
+
+
 def max_loss_exit(trade: dict[str, Any]) -> str | None:
     """Rupee hard stop for any open trade: once its mark-to-market loss reaches
     max_loss_per_trade_rupees per lot (x the trade's own lots) the trade must exit. Returns the exit
     reason, or None. No mark-to-market yet (price fetch failed) means no verdict this check; the
     index trails and the end-of-day close still apply."""
-    option = trade.get("option") or {}
-    mtm = option.get("mtm_pnl")
+    mtm = (trade.get("option") or {}).get("mtm_pnl")
     if mtm is None:
         return None
-    inst = get_instrument(str(trade.get("instrument") or option.get("instrument") or "NIFTY"))
-    qty = int(option.get("quantity") or 0)
-    lots = max(1, round(qty / inst.lot_size)) if qty > 0 and inst.lot_size else 1
-    limit = max_loss_per_trade(lots)
+    lots, limit = trade_loss_limit(trade)
     if float(mtm) <= -limit:
         return (
             f"Max loss per trade: \u20b9{float(mtm):,.0f} reached the \u20b9{limit:,.0f} limit "

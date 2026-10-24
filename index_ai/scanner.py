@@ -531,6 +531,83 @@ _tick_check_pending = False
 _tick_cross_px: dict[str, float] = {}  # index -> the tick price that crossed a stop
 _sec_to_key: dict[int, str] = {}
 
+# --- tick-driven rupee stop (Richard, 2026-10-24: 5s polling is still too slow) ---------------
+# The option legs of every open trade are streamed on the same websocket. When a trade's loss
+# computed from those ticks reaches its Rs 3,000-per-lot limit, this only TRIGGERS the normal
+# check (_trigger_tick_check): that re-prices over REST and closes through the usual path, so a
+# stray tick can cost one extra check but can never close a trade by itself.
+LOSS_TICK_COOLDOWN_S = 3.0  # at most one triggered check per trade per 3s while it stays breached
+_loss_watch: dict[str, dict[str, Any]] = {}  # trade id -> {legs, limit, last_trigger}
+_leg_trades: dict[tuple[int, int], list[str]] = {}  # (segment code, security id) -> trade ids
+_leg_px: dict[tuple[int, int], float] = {}  # last traded price per watched leg
+
+
+def _refresh_loss_watch(open_list: list[dict[str, Any]]) -> None:
+    """Rebuild the watch from the open trades and ask the feed to stream their legs."""
+    from index_ai import tick_feed
+    from index_ai.trailing import trade_loss_limit
+
+    watch: dict[str, dict[str, Any]] = {}
+    subs: dict[str, set[int]] = {}
+    for t in open_list:
+        option = t.get("option") or {}
+        if t.get("pnl") is not None:
+            continue
+        legs = [
+            leg
+            for leg in (option.get("legs") or [option])
+            if isinstance(leg, dict) and leg.get("security_id") is not None
+        ]
+        rows: list[tuple[int, int, float, float, int]] = []
+        for leg in legs:
+            seg = str(leg.get("segment") or option.get("segment") or "NSE_FNO")
+            code = tick_feed.SEGMENT_CODES.get(seg)
+            entry = leg.get("entry_ltp") if leg.get("entry_ltp") is not None else leg.get("ltp")
+            qty = int(leg.get("quantity") or option.get("quantity") or 0)
+            if code is None or entry is None or qty <= 0:
+                rows = []
+                break
+            tx = str(leg.get("transaction_type") or option.get("transaction_type") or "BUY").upper()
+            rows.append((code, int(leg["security_id"]), 1.0 if tx == "BUY" else -1.0, float(entry), qty))
+            subs.setdefault(seg, set()).add(int(leg["security_id"]))
+        if rows:
+            tid = str(t["id"])
+            last = _loss_watch.get(tid, {}).get("last_trigger", 0.0)
+            watch[tid] = {"legs": rows, "limit": trade_loss_limit(t)[1], "last_trigger": last}
+    _loss_watch.clear()
+    _loss_watch.update(watch)
+    _leg_trades.clear()
+    for tid, w in watch.items():
+        for code, sid, *_ in w["legs"]:
+            _leg_trades.setdefault((code, sid), []).append(tid)
+    for stale in set(_leg_px) - set(_leg_trades):
+        _leg_px.pop(stale, None)
+    for seg, ids in subs.items():
+        tick_feed.request_subscribe(seg, sorted(ids))
+
+
+def _on_leg_tick(leg: tuple[int, int], px: float) -> bool:
+    """A tick for a watched option leg. True if it was one (the caller then skips the index logic)."""
+    tids = _leg_trades.get(leg)
+    if not tids:
+        return False
+    if px > 0:
+        _leg_px[leg] = px
+    now = time.monotonic()
+    for tid in tids:
+        w = _loss_watch.get(tid)
+        if not w:
+            continue
+        prices = [_leg_px.get((c, s)) for c, s, *_ in w["legs"]]
+        if any(p is None for p in prices):
+            continue  # a spread needs a price for every leg before it has a loss figure
+        mtm = sum(sign * (p - entry) * qty for (_c, _s, sign, entry, qty), p in zip(w["legs"], prices))
+        if mtm <= -w["limit"] and now - w["last_trigger"] >= LOSS_TICK_COOLDOWN_S:
+            w["last_trigger"] = now
+            _log("loss_stop_tick", trade=tid, tick_loss=round(-mtm), limit=w["limit"])
+            _trigger_tick_check()
+    return True
+
 
 def _stop_spec(trade: dict[str, Any], meta: dict[str, Any]) -> dict[str, float] | None:
     """(direction, distance, best) of a trade's 1:1 index trail, or None."""
@@ -556,6 +633,10 @@ def on_index_tick(pkt: dict[str, Any]) -> None:
             sid = get_instrument(key).underlying_security_id
             if sid is not None:
                 _sec_to_key[int(sid)] = key
+    if _leg_trades:
+        seg = pkt.get("exchange_segment")
+        if _on_leg_tick((int(seg) if seg is not None else -1, int(pkt.get("security_id") or -1)), float(pkt.get("ltp") or 0)):
+            return
     key = _sec_to_key.get(int(pkt.get("security_id") or -1))
     px = float(pkt.get("ltp") or 0)
     if not key or px <= 0:
@@ -620,6 +701,10 @@ async def _check_trails_locked(
     client: DhanClient, cfg: AppSettings, *, refresh_supertrend: bool
 ) -> None:
     open_list = await asyncio.to_thread(open_trades_for_mode, cfg.risk.trading_mode)
+    try:
+        _refresh_loss_watch(open_list)  # stream the open legs so the rupee stop can react to ticks
+    except Exception as exc:  # never let the watch break the trail check itself
+        _log("stage_error", stage="loss_watch", error=_friendly_error(exc))
     if not open_list:
         _tick_stops.clear()
         _tick_extremes.clear()

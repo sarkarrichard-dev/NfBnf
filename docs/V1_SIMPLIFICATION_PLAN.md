@@ -43,10 +43,12 @@ Evidence used: closed trades since 24 Sep (`trade_memory.sqlite`), the gate repl
    restricted. (The first idea, journalling the others as paper trades while LIVE, was dropped: those trades would never be
    trailed or closed in LIVE mode.) Also done: the Rs 3,000-per-lot hard stop and the 3-losing-trades kill switch. To switch on,
    add `LIVE_INSTRUMENTS=NIFTY` to `.env`. Tests: `tests/test_v1_risk_rules.py`.
-   Open trades are now re-priced and checked every 5 seconds (was 20); that is close to Dhan's request-rate floor. **Proposed next
-   (not built):** watch the option legs of open trades on the live websocket feed and trigger the same close check the moment
-   the rupee loss reaches the limit, for sub-second reaction. It only adds a trigger (the close path is unchanged), and falls
-   back to the 5-second check if the feed is off; it can only be proven against the live feed on a trading day.
+   Open trades are now re-priced and checked every 5 seconds (was 20); that is close to Dhan's request-rate floor. **Also built
+   (2026-10-24):** with `ENABLE_TICK_FEED=true` the option legs of open trades are streamed on the live websocket and a rupee-loss
+   breach in the ticks triggers the close check immediately (it only triggers; the close path and its REST re-price are unchanged;
+   option ticks are kept out of the tick log; falls back to the 5-second check if the feed is off). Proven in tests with a fake
+   feed; **still to be confirmed against the real Dhan feed on the first trading day (paper mode)**: that the extra
+   subscriptions are accepted and the triggers show up as `loss_stop_tick` lines in the scanner log.
 3. **Switch the lane flags in the running app** (Setup tab, no `.env` editing): futures / stock futures / commodities paper
    lanes off. No code.
 4. **Retire dead weight** (after archiving to git history): the lab's `ON_DEMAND` variants nobody reads, the five unused
