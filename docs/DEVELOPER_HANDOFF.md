@@ -4,7 +4,8 @@ What is NOT in git, what it holds, and how to rebuild it. Read `CLAUDE.md` first
 (architecture, money-path rules, checks before committing), then `START HERE.md`.
 **No secret values appear here, only setting names.**
 
-Reading order for a new developer: `docs/README.md` (index) -> this file -> `docs/LIVE_PATH_AND_RISK_RULES.md` (how a trade lives and
+Reading order for a new developer: `docs/README.md` (index) -> this file -> `docs/STRATEGY_CATALOGUE.md` (**every strategy: what it does, status,
+results**) -> `docs/LIVE_PATH_AND_RISK_RULES.md` (how a trade lives and
 dies) -> `docs/RUNBOOK.md` (operating it) -> `docs/CHANGELOG_2026-10-22_to_24.md` (recent changes) -> `docs/PRODUCT_REVIEW.md` and
 `docs/V1_SIMPLIFICATION_PLAN.md` (where the product is going).
 
@@ -20,6 +21,13 @@ ruff check index_ai/         # must stay at 0 errors
 Rebuild the dashboard after any `dashboard/src` change. Restart the server after any `.env` change.
 Paper trading is the default; real orders need BOTH `TRADING_MODE=LIVE` and `ALLOW_LIVE_TRADING=true`
 plus the arming phrase in the app.
+
+## 1b. The strategies
+
+Every strategy, signal and research candidate is catalogued in [`STRATEGY_CATALOGUE.md`](STRATEGY_CATALOGUE.md): the two live-engine lanes (index option
+buy and sell), the paper-only futures / stock-futures / commodities lanes, the 13 crypto strategies (5 live-capable, 2 paper-only, 2 BTC option
+strategies, 3 dormant, 1 backtest-only), the 39 strategy-lab candidates, and the list of ideas already tested and rejected. It also records which are
+on by default, which can ever send a real order, and a dated results snapshot with how to recompute it.
 
 ## 2. What lives in `memory/` (git-ignored, private)
 

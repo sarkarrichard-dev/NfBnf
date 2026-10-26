@@ -10,6 +10,7 @@ is in **paper mode**; nothing here sends a real order until the owner arms live 
 |---|---|---|---|
 | 1 | [`../CLAUDE.md`](../CLAUDE.md) | the working rules: environment quirks, money-path care, checks before committing, strategy state | 2026-10-24 |
 | 2 | [`DEVELOPER_HANDOFF.md`](DEVELOPER_HANDOFF.md) | what is **not** in git (`.env`, `memory/`), how to rebuild it, every setting name (no values), gotchas | 2026-10-24 |
+| 2b | [`STRATEGY_CATALOGUE.md`](STRATEGY_CATALOGUE.md) | **every strategy**: rules, timeframe, status (paper / live-capable / dormant / retired), can it ever send an order, results snapshot, the rejected ideas, and how to add one | 2026-10-26 |
 | 3 | [`LIVE_PATH_AND_RISK_RULES.md`](LIVE_PATH_AND_RISK_RULES.md) | **how a trade is entered, managed and closed**: every gate in order, every exit rule, the kill switch, tick-driven stops, paper vs live, failure behaviour, which test proves what | 2026-10-24 |
 | 4 | [`RUNBOOK.md`](RUNBOOK.md) | starting and stopping, the first-trading-day verification list, the go-live checklist, emergencies, troubleshooting, routine upkeep | 2026-10-24 |
 | 5 | [`CHANGELOG_2026-10-22_to_24.md`](CHANGELOG_2026-10-22_to_24.md) | every change in this stretch with commit, reason, files, tests, how to undo; the owner's decisions; corrections to earlier claims | 2026-10-24 |

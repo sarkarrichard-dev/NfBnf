@@ -44,7 +44,8 @@ SENSEX — all three, never just one.
 
 ## Documentation map
 
-`docs/README.md` indexes everything. For the live path (entry gates, exits, kill switch, tick-driven stops) read
+`docs/README.md` indexes everything. `docs/STRATEGY_CATALOGUE.md` lists every strategy (rules, status, results, rejected ideas): read it before proposing or
+changing one. For the live path (entry gates, exits, kill switch, tick-driven stops) read
 `docs/LIVE_PATH_AND_RISK_RULES.md` before touching `scanner.py`, `executor.py`, `exit.py`, `trailing.py`, `risk*.py` or
 `tick_feed.py`; for operating and going live `docs/RUNBOOK.md`; for recent changes `docs/CHANGELOG_2026-10-22_to_24.md`.
 Update them when behaviour changes.
