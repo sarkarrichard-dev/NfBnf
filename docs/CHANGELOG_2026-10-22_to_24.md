@@ -141,6 +141,32 @@ A restart is needed for these to take effect.
 - The Kronos first test run was invalid (Hugging Face Hub < 2.0 leaves the model in training mode); it was stopped and re-run with `.eval()`.
 - H3 in the review was rated too high at first: with a password set a global Basic gate already covers every route.
 
+## 5b. Addendum 2026-10-26: the crypto replay bug
+
+**Symptom:** after the server restarted on 26 Oct (it had been off since 16 Oct) the crypto journal filled with the same losing ETHUSD trade
+every ~3 minutes (about 49 rows, -$3,411 of paper loss and a Telegram alert each) and three phantom positions from 18-21 Oct were left open.
+
+**Cause:** `smc_retest_4h` and `alphatrend_4h` keep a cursor (`last_ts`) and replay every bar after it. After a 10-day outage the first scan
+treated the ten missed days as live: it "filled" a limit from 21 Oct and stopped it out on 24 Oct. The exit returns without moving the
+cursor, so the next scan replayed the same days and did it again. The lane's duplicate guard could not catch it because the exit id contains
+the time the lane opened the position, which is new each loop. Paper-only strategies, so no real money was touched.
+
+**Fix (`crypto/strategies/smc_retest.py`, `alphatrend_flip.py`, `crypto/lanes.py`):**
+- `MAX_CATCHUP_BARS = 1`: missed bars are still replayed (structure, and managing a position that really was open) but an entry may only be
+  filled on the newest closed bar. (It was first 2; a sandbox scan after the repair showed BTC taking a limit fill 5-9 hours old, so it was tightened.) A limit that filled while nobody was scanning is consumed, not taken.
+- On a fill the cursor now goes to the bar *before* the fill, so the next scan cannot manage the new position against older bars that were never
+  processed (a latent flaw that only multi-bar catch-ups exposed). Normal one-bar-per-scan behaviour is byte-for-byte unchanged (a recorded
+  baseline of 51 events is in `tests/test_crypto_catchup.py`).
+- Lane backstop `lanes._signal_is_stale`: an entry whose signal bar is more than 72 h older than the newest candle it was computed from is
+  refused ("stale signal ... not entered"), for every strategy, measured against the data so replays of old data still work.
+- Repair tool `python -m scripts.repair_crypto_replay` (dry run by default; `--apply` backs up, then removes the phantom rows and positions;
+  refuses while the server is running). It only touches `smc_retest_4h` / `alphatrend_4h` rows whose signal bar is >72 h older than the open.
+- Tests: `tests/test_crypto_catchup.py` (10), `tests/test_repair_crypto_replay.py` (6).
+
+**To clean up after restarting on the fixed code:** stop the server, `python -m scripts.repair_crypto_replay` (read the dry run), then
+`python -m scripts.repair_crypto_replay --apply`, then start the server. The strategy-ML / scorecard data recompute from the journal, so
+nothing else needs resetting.
+
 ## 6. Open items
 
 See `PRODUCT_REVIEW.md` (status table at the top) and `V1_SIMPLIFICATION_PLAN.md`. Short list: CI does not run the tests; unused heavy

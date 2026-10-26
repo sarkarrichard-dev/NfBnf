@@ -109,6 +109,7 @@ Then, with the owner present:
 | Trades close with "Max loss per trade ..." | the Rs 3,000/lot stop did its job | review the entry that preceded it |
 | No `loss_stop_tick` ever | feed off, or no trade came near the limit | normal; check `watched_legs` while a trade is open |
 | `/api/tick-feed` `stalled: true` | no ticks for 90 s | it reconnects by itself; check Dhan token and network; polling still covers stops |
+| The crypto journal fills with the same trade over and over (same entry time and price, a new row every few minutes) | the 2026-10-26 replay bug on an old build, or a new strategy that replays history after a long gap | stop the server, `python -m scripts.repair_crypto_replay` (dry run) then `--apply`, start the server on the fixed code; see `CHANGELOG_2026-10-22_to_24.md` 5b |
 | Disk filling | `market_log.sqlite` grows fast (about 7.7 GB in 20 sessions, more with the tick feed on), `server.log` never rotates | back up, then prune old ticks (`MARKET_LOG_TICK_DAYS`); rotate the log |
 | A scan or request seems to hang | a blocking call crept into an async handler | run `python -m pytest tests/test_api_hardening.py` |
 | Strategy lab shows `x_sell_pivot_agree` with 0 trades | prior-day candles missing, or `CANDLE_INTERVAL_MINUTES` is not 1 | ensure `memory/candles/<INDEX>_1m` is current (the candle cache loop syncs it) |
