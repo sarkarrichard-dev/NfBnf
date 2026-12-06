@@ -637,6 +637,15 @@ def _scan(s, client: DeltaClient | None) -> list[dict[str, Any]]:
                     )
                     continue
 
+                if action == "enter" and _signal_is_stale(
+                    ev, frame["datetime"].iloc[-1] if len(frame) else None
+                ):
+                    ev.update(
+                        event="wait",
+                        reason=f"stale signal from {ev.get('ts')}: not entered (older than {MAX_SIGNAL_AGE_H:g}h)",
+                    )
+                    action = "wait"
+
                 # window closed while we still hold a position: manage it (exits
                 # above already ran) but take no new entry the strategy emits.
                 if action == "enter" and not entries_open:
@@ -720,6 +729,26 @@ def _scan(s, client: DeltaClient | None) -> list[dict[str, Any]]:
     except OSError:
         pass
     return events
+
+
+MAX_SIGNAL_AGE_H = 72.0  # nothing a strategy proposes to ENTER can be older than this (a 1d candle is the slowest)
+
+
+def _signal_is_stale(ev: dict[str, Any], newest_candle: Any) -> bool:
+    """True when an entry event's signal time is more than MAX_SIGNAL_AGE_H older than the newest candle the strategy was
+    given. A backstop behind the strategies' own catch-up rule: a replayed signal from days ago must never become a fresh
+    paper (or live) position. Measured against the data, not the wall clock, so replays of old data still work. An
+    unreadable or missing time is not treated as stale."""
+    raw = ev.get("ts")
+    if not raw or newest_candle is None:
+        return False
+    try:
+        sig, ref = pd.Timestamp(raw), pd.Timestamp(newest_candle)
+        sig = sig.tz_localize("UTC") if sig.tzinfo is None else sig.tz_convert("UTC")
+        ref = ref.tz_localize("UTC") if ref.tzinfo is None else ref.tz_convert("UTC")
+    except (ValueError, TypeError):
+        return False
+    return (ref - sig).total_seconds() > MAX_SIGNAL_AGE_H * 3600.0
 
 
 def _already_journalled(exit_id: str) -> bool:

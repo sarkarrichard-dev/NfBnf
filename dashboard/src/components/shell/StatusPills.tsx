@@ -23,7 +23,7 @@ function tickFeedPill(feed: TickFeed | undefined, marketOpen?: boolean): PillSpe
     return {
       tone: 'idle',
       label: 'Ticks off',
-      title: 'Live tick feed is switched off — stops are checked every 20 seconds from Dhan prices — details: Data health, top of the Index Options page',
+      title: 'Live tick feed is switched off — stops are checked every few seconds from Dhan prices — details: Data health, top of the Index Options page',
     }
   }
   const down = !feed.connected || !!feed.stalled
@@ -34,7 +34,7 @@ function tickFeedPill(feed: TickFeed | undefined, marketOpen?: boolean): PillSpe
     return {
       tone: 'warn',
       label: 'Ticks: fallback',
-      title: 'Tick feed is down — stops are checked every 20 seconds from Dhan prices until it reconnects — details: Data health, top of the Index Options page',
+      title: 'Tick feed is down — stops are checked every few seconds from Dhan prices until it reconnects — details: Data health, top of the Index Options page',
     }
   }
   return { tone: 'idle', label: 'Ticks idle', title: 'Market closed — details: Data health, top of the Index Options page' }

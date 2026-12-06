@@ -49,7 +49,7 @@ _RECHECK_LOCK = threading.Lock()
 # Four of every five real exits must be reproduced, else the rupee comparison measures the
 # replay's own error as much as the stop.
 MATCH_MIN = 0.8
-# The live stop is checked on every tick (worst case every 20 s), so a correct replay lands well
+# The live stop is checked on every tick (worst case every TRAIL_FAST_SECONDS, 5 s), so a correct replay lands well
 # inside two minutes; tick-delivery lag days will honestly show up as mismatches.
 MATCH_TOLERANCE_S = 120
 # The scanner records the option chain every ~90 s; a quote older than this (3-4 snapshots) is not a price.

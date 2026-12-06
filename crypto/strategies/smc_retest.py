@@ -26,6 +26,13 @@ from crypto.strategies.smc import SMC
 
 NAME = "smc_retest_4h"
 
+# A gap in scanning (server off, network down) leaves the saved cursor ``last_ts`` many bars behind. The missed
+# bars are still replayed -- to keep the structure and to manage an open position -- but an entry may only be
+# FILLED on one of the newest bars: a limit fill from days ago is not a trade we could have taken.
+# 2026-10-26: after a 10-day outage this replayed old signals as live, re-entered the same stale fill on every scan
+# and journalled about 40 phantom losing trades (plus two phantom positions that were still open).
+MAX_CATCHUP_BARS = 1  # normal running only ever sees one new bar per scan, so the newest bar is all it needs
+
 
 @dataclass(frozen=True)
 class SmcRetestConfig:
@@ -98,6 +105,7 @@ def step(
     smc, last, armed = SMC(cfg.swing, cfg.internal), st["last_ts"], st["armed"]
     for t in range(n):
         act = last is not None and ts[t] > last
+        can_enter = act and t >= n - MAX_CATCHUP_BARS  # only the newest bars may fill an entry
         if act and pos:
             r = _hit(pos, lo[t], h[t], c[t])
             if r:
@@ -121,8 +129,8 @@ def step(
                 if (d > 0 and lo[t] <= level) or (d < 0 and h[t] >= level):
                     e = min(o[t], level) if d > 0 else max(o[t], level)
                     risk = (e - stop) if d > 0 else (stop - e)
-                    armed = None
-                    if 0 < risk / e <= cfg.max_risk:
+                    armed = None  # touched: used up whether or not we may take it
+                    if can_enter and 0 < risk / e <= cfg.max_risk:
                         side = "long" if d > 0 else "short"
                         st["position"] = {
                             "side": side,
@@ -134,8 +142,10 @@ def step(
                             "max_hold_bars": cfg.max_hold_bars,
                         }
                         st["armed"] = None
-                        # last_ts stays on the previous bar: the next scan re-reads THIS bar and manages it
-                        # (the replay checks stop/target on the fill bar too)
+                        # last_ts goes to the bar BEFORE the fill: the next scan re-reads THIS bar and manages it
+                        # (the replay checks stop/target on the fill bar too) -- and never the older, unprocessed
+                        # bars, which would be checked against a stop that did not exist yet
+                        st["last_ts"] = max(last, ts[t - 1]) if t > 0 else last
                         ev.update(
                             event="enter",
                             side=side,

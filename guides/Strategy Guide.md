@@ -186,23 +186,26 @@ The old percent-of-option-price trail was deleted in Phase 3. This is the only t
 
 Square-off still closes open positions in the last minutes of the session (IST).
 
-## Stop checks: live ticks and the 20-second fallback
+## Stop checks: live ticks and the 5-second fallback
 
 A trade's stop is checked in three layers, so one layer going quiet never means
 the stop stops being watched:
 
 1. **Every tick** — only when `ENABLE_TICK_FEED=true` and the live Dhan tick
    stream is actually flowing. The stop is checked the instant a real traded
-   price crosses it — no waiting for the next scheduled check.
-2. **Every 20 seconds, whenever the market is open** — always, regardless of
+   price crosses it — no waiting for the next scheduled check. The same feed
+   also carries the **option prices of your open trades**: when a trade's loss
+   reaches the **Rs 3,000-per-lot limit** the check runs immediately (it only
+   triggers the normal check, which re-prices from Dhan before closing).
+2. **Every 5 seconds (`TRAIL_FAST_SECONDS`), whenever the market is open** — always, regardless of
    whether the tick feed is on, off, or stuck. This re-prices the index from
    Dhan's own REST price and checks the stop again from scratch. This is the
    fallback: it does not depend on the tick feed in any way.
 3. **Every 90 seconds, the full scan** — also refreshes the candle-based
    Supertrend stop used by credit (selling) trades.
 
-**When ticks lag or stop arriving:** the 20-second check keeps closing any
-trade whose stop has been crossed, so the worst-case extra delay is about 20
+**When ticks lag or stop arriving:** the 5-second check keeps closing any
+trade whose stop has been crossed, so the worst-case extra delay is about 5
 seconds instead of instant — it never just waits for ticks to come back. The
 feed also reconnects on its own: after 90 seconds of silence, on any error,
 or right away if Dhan sends an explicit disconnect message. It resubscribes
@@ -214,11 +217,11 @@ last few seconds (see `tick_feed.py`'s own comment for the exact ceiling).
 
 - **Ticks live** (green) — the feed is on and flowing; stops react to every tick.
 - **Ticks: fallback** (amber) — the feed is on but down right now while the
-  market is open; stops are being checked every 20 seconds instead.
+  market is open; stops are being checked every few seconds (5 by default) instead.
 - **Ticks idle** — the feed is on but down while the market is closed (normal
   after hours, not a warning).
 - **Ticks off** — `ENABLE_TICK_FEED` is off; stops always run on the
-  20-second check only.
+  5-second check only.
 
 **Where to look if something seems wrong:** `GET /api/tick-feed` — connected,
 stalled, seconds since the last tick, reconnect count, the last error, and
@@ -243,6 +246,8 @@ The scanner uses the **plan** from `plan_instrument` (not a bypass). Live orders
 
 - Lots per trade: use **Execution mode → Lots per trade** (+/−) on the dashboard (1–10 NSE lots). Saved in `memory/`; applies to new scanner trades and re-syncs open journal quantities. Optional default: `LOTS_PER_TRADE` in `.env`.
 - **Risk scales with lots**: daily loss cap = **₹9,000 × lots** (2 lots → ₹18,000). Credit spread profit/stop targets scale with order quantity automatically.
-- Kill switch (**Live only**): **3 consecutive** losing closed trades in one IST day, or daily realized loss hits the scaled cap. A winning trade resets the loss streak. Paper mode is not blocked.
+- **Hard stop per trade: Rs 3,000 per lot** (times the lots the trade was opened with), on every open trade, buys and sells, paper and live. It is a trigger, not a guaranteed ceiling: exits are market orders, so a fast move can fill past it. See `docs/LIVE_PATH_AND_RISK_RULES.md`.
+- Kill switch (**Live only**): **any 3 losing closed trades** in one IST day (wins in between do not reset it; changed 2026-10-24 from "3 in a row"), or daily realized loss hits the scaled cap. It stops new entries only: open trades keep their stops and are still squared off at 15:10. Paper mode is not blocked.
+- `LIVE_INSTRUMENTS=NIFTY` (in `.env`): only the listed indices send real orders while Live; the others keep scanning and recording. Unset = all.
 - ₹9,000 daily loss cap (per lot)
 - Paper or Live via dashboard toggle

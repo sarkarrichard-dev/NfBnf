@@ -20,7 +20,9 @@ SENSEX — all three, never just one.
   (read before `.env` was loaded, always empty). In cloud mode
   (`PUBLIC_DEPLOY=true`) the server now refuses to start without a 12+ char
   password or a `WORKER_TOKEN`; `/api/health` stays open for probes; 10 wrong
-  attempts locks an address out 15 min. This means Claude generally can't hit
+  attempts locks an address out 15 min. **With no password set, state-changing
+  requests from anything but this machine (a `*.ts.net` Host or a Tailscale header) get a 403** (2026-10-24), so
+  a Tailnet-shared dashboard is read-only until `DASHBOARD_PASSWORD` is set. This means Claude generally can't hit
   the local API directly anymore without the password — ask the user to read
   it from `.env` rather than trying to bypass it.
 - **Per-subscriber files go under `config.TENANT_DIR`** (`memory/` for Richard's
@@ -39,6 +41,14 @@ SENSEX — all three, never just one.
   one project-scoped (shared, no secret) MCP server; a GitHub server, if added,
   must be named something other than `github` — a global `github` plugin
   already occupies that name and silently shadows a same-named local one.
+
+## Documentation map
+
+`docs/README.md` indexes everything. `docs/STRATEGY_CATALOGUE.md` lists every strategy (rules, status, results, rejected ideas): read it before proposing or
+changing one. For the live path (entry gates, exits, kill switch, tick-driven stops) read
+`docs/LIVE_PATH_AND_RISK_RULES.md` before touching `scanner.py`, `executor.py`, `exit.py`, `trailing.py`, `risk*.py` or
+`tick_feed.py`; for operating and going live `docs/RUNBOOK.md`; for recent changes `docs/CHANGELOG_2026-10-22_to_24.md`.
+Update them when behaviour changes.
 
 ## Checks before committing
 
@@ -79,12 +89,19 @@ tick-driven stop triggering (`on_index_tick`, needs `ENABLE_TICK_FEED=true`).
   Crypto has its own separate point trail, `crypto/strategies/trailing.py`
   (`point_trail_pct`, default 1.6% of entry price).
 
+- **v1 risk rules (2026-10-24, Richard):** every open trade has a hard stop at Rs 3,000 per lot x its lots
+  (`trailing.max_loss_exit`, both lanes; polled every `TRAIL_FAST_SECONDS` = 5s, was 20s; with `ENABLE_TICK_FEED=true` the
+  open trades' option legs are also streamed and a breach in the ticks triggers the check at once (`scanner._on_leg_tick`: it only
+  triggers, the close still re-prices over REST). A fast move can still overshoot the limit before the order fills); the live kill switch trips on any
+  3 losing trades in a day (`risk.kill_switch_state`, was 3 in a row); `LIVE_INSTRUMENTS=NIFTY` lets only listed indices send
+  real orders while LIVE (`execution_safety`, unset = all, paper never restricted). Tests: `tests/test_v1_risk_rules.py`.
 - **Two independent locks arm real orders**: `TRADING_MODE=LIVE` *and*
   `ALLOW_LIVE_TRADING=true`. Both are read in `_build_risk_settings`. Arming
   needs the exact phrase `ARM LIVE ORDERS`; switching to Paper always disarms.
 - **Never put blocking I/O in an `async def` handler** — a sync SQLite write or
   `.env` write stalls the whole event loop and every concurrent dashboard poll.
-  Use `asyncio.to_thread`. This has bitten twice.
+  Use `asyncio.to_thread`. This has bitten twice. `tests/test_api_hardening.py` now fails if a blocking call
+  appears directly in an async handler (and keep `queue_bootstrap_scanner()` on the loop: it does nothing off-loop).
 - Read-modify-write on a shared file or the lots setting needs a lock, and the
   client should send an absolute value, not a delta.
 - The futures paper lanes default ON (`ENABLE_FUTURES_PAPER` /

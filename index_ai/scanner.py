@@ -75,8 +75,10 @@ INDEX_SCAN_CONCURRENCY = int(os.getenv("INDEX_SCAN_CONCURRENCY", "1"))
 TRAIL_INDEX_GAP_SECONDS = 0.8
 # Open positions are re-priced and their stops/trails checked on their own
 # fast loop, not only once per full index scan (which takes ~3 min with all
-# three indices + option chains). Richard, 2026-09-24: must be under 60s.
-TRAIL_FAST_SECONDS = 20
+# three indices + option chains). Richard, 2026-09-24: must be under 60s; 2026-10-24: 20s is too
+# long for the Rs 3,000 per-lot hard stop (it needs fresh option prices), so 5s. Dhan's LTP
+# endpoints allow about one request per second and a check makes ~2, so do not go below 2.
+TRAIL_FAST_SECONDS = max(2, int(os.getenv("TRAIL_FAST_SECONDS", "5")))
 BOOT_AUTO_START_DELAY_SECONDS = 1.5
 # If the internet is down when the server boots (common right after the PC wakes or starts),
 # keep trying instead of giving up for the whole trading day (1 Oct 2026: no scanner, no
@@ -520,7 +522,7 @@ _trail_lock = asyncio.Lock()
 # --- tick-driven stops (Richard, 2026-09-28) -----------------------------------
 # The live index tick feed moves each open trade's 1:1 trail with every tick
 # and fires the close check the moment a tick crosses the stop, instead of
-# waiting for the next 20s check (which stays as the fallback if the feed
+# waiting for the next fast check (which stays as the fallback if the feed
 # drops). Nothing here closes a trade by itself: it only triggers
 # _check_trails, which re-prices and closes through the normal path.
 _tick_stops: dict[str, list[dict[str, float]]] = {}  # index -> [{dir, dist, best}]
@@ -528,6 +530,83 @@ _tick_extremes: dict[str, list[float]] = {}  # index -> [high, low] since last c
 _tick_check_pending = False
 _tick_cross_px: dict[str, float] = {}  # index -> the tick price that crossed a stop
 _sec_to_key: dict[int, str] = {}
+
+# --- tick-driven rupee stop (Richard, 2026-10-24: 5s polling is still too slow) ---------------
+# The option legs of every open trade are streamed on the same websocket. When a trade's loss
+# computed from those ticks reaches its Rs 3,000-per-lot limit, this only TRIGGERS the normal
+# check (_trigger_tick_check): that re-prices over REST and closes through the usual path, so a
+# stray tick can cost one extra check but can never close a trade by itself.
+LOSS_TICK_COOLDOWN_S = 3.0  # at most one triggered check per trade per 3s while it stays breached
+_loss_watch: dict[str, dict[str, Any]] = {}  # trade id -> {legs, limit, last_trigger}
+_leg_trades: dict[tuple[int, int], list[str]] = {}  # (segment code, security id) -> trade ids
+_leg_px: dict[tuple[int, int], float] = {}  # last traded price per watched leg
+
+
+def _refresh_loss_watch(open_list: list[dict[str, Any]]) -> None:
+    """Rebuild the watch from the open trades and ask the feed to stream their legs."""
+    from index_ai import tick_feed
+    from index_ai.trailing import trade_loss_limit
+
+    watch: dict[str, dict[str, Any]] = {}
+    subs: dict[str, set[int]] = {}
+    for t in open_list:
+        option = t.get("option") or {}
+        if t.get("pnl") is not None:
+            continue
+        legs = [
+            leg
+            for leg in (option.get("legs") or [option])
+            if isinstance(leg, dict) and leg.get("security_id") is not None
+        ]
+        rows: list[tuple[int, int, float, float, int]] = []
+        for leg in legs:
+            seg = str(leg.get("segment") or option.get("segment") or "NSE_FNO")
+            code = tick_feed.SEGMENT_CODES.get(seg)
+            entry = leg.get("entry_ltp") if leg.get("entry_ltp") is not None else leg.get("ltp")
+            qty = int(leg.get("quantity") or option.get("quantity") or 0)
+            if code is None or entry is None or qty <= 0:
+                rows = []
+                break
+            tx = str(leg.get("transaction_type") or option.get("transaction_type") or "BUY").upper()
+            rows.append((code, int(leg["security_id"]), 1.0 if tx == "BUY" else -1.0, float(entry), qty))
+            subs.setdefault(seg, set()).add(int(leg["security_id"]))
+        if rows:
+            tid = str(t["id"])
+            last = _loss_watch.get(tid, {}).get("last_trigger", 0.0)
+            watch[tid] = {"legs": rows, "limit": trade_loss_limit(t)[1], "last_trigger": last}
+    _loss_watch.clear()
+    _loss_watch.update(watch)
+    _leg_trades.clear()
+    for tid, w in watch.items():
+        for code, sid, *_ in w["legs"]:
+            _leg_trades.setdefault((code, sid), []).append(tid)
+    for stale in set(_leg_px) - set(_leg_trades):
+        _leg_px.pop(stale, None)
+    for seg, ids in subs.items():
+        tick_feed.request_subscribe(seg, sorted(ids))
+
+
+def _on_leg_tick(leg: tuple[int, int], px: float) -> bool:
+    """A tick for a watched option leg. True if it was one (the caller then skips the index logic)."""
+    tids = _leg_trades.get(leg)
+    if not tids:
+        return False
+    if px > 0:
+        _leg_px[leg] = px
+    now = time.monotonic()
+    for tid in tids:
+        w = _loss_watch.get(tid)
+        if not w:
+            continue
+        prices = [_leg_px.get((c, s)) for c, s, *_ in w["legs"]]
+        if any(p is None for p in prices):
+            continue  # a spread needs a price for every leg before it has a loss figure
+        mtm = sum(sign * (p - entry) * qty for (_c, _s, sign, entry, qty), p in zip(w["legs"], prices))
+        if mtm <= -w["limit"] and now - w["last_trigger"] >= LOSS_TICK_COOLDOWN_S:
+            w["last_trigger"] = now
+            _log("loss_stop_tick", trade=tid, tick_loss=round(-mtm), limit=w["limit"])
+            _trigger_tick_check()
+    return True
 
 
 def _stop_spec(trade: dict[str, Any], meta: dict[str, Any]) -> dict[str, float] | None:
@@ -554,6 +633,10 @@ def on_index_tick(pkt: dict[str, Any]) -> None:
             sid = get_instrument(key).underlying_security_id
             if sid is not None:
                 _sec_to_key[int(sid)] = key
+    if _leg_trades:
+        seg = pkt.get("exchange_segment")
+        if _on_leg_tick((int(seg) if seg is not None else -1, int(pkt.get("security_id") or -1)), float(pkt.get("ltp") or 0)):
+            return
     key = _sec_to_key.get(int(pkt.get("security_id") or -1))
     px = float(pkt.get("ltp") or 0)
     if not key or px <= 0:
@@ -618,6 +701,10 @@ async def _check_trails_locked(
     client: DhanClient, cfg: AppSettings, *, refresh_supertrend: bool
 ) -> None:
     open_list = await asyncio.to_thread(open_trades_for_mode, cfg.risk.trading_mode)
+    try:
+        _refresh_loss_watch(open_list)  # stream the open legs so the rupee stop can react to ticks
+    except Exception as exc:  # never let the watch break the trail check itself
+        _log("stage_error", stage="loss_watch", error=_friendly_error(exc))
     if not open_list:
         _tick_stops.clear()
         _tick_extremes.clear()
@@ -954,6 +1041,14 @@ async def _scan_index(
             from index_ai.entry_guard import regime_blocks_lane
 
             guard_block, guard_reason = regime_blocks_lane(regime_read, lane)
+            if not guard_block:
+                from index_ai import oi_flow_bias
+
+                flow = await asyncio.to_thread(
+                    oi_flow_bias.current, instrument_key, today_ist_date()
+                )
+                if not oi_flow_bias.buy_agrees(active_mode, opp_action, flow):
+                    guard_block, guard_reason = True, "OI flow does not agree with this buy"
         if guard_block:
             _log(
                 "skip_entry_guard",
@@ -1041,6 +1136,24 @@ async def _scan_index(
             )
 
 
+async def _exits_while_entries_are_off(client: DhanClient, cfg: AppSettings) -> None:
+    """The live kill switch stops NEW entries, never the management of positions already open.
+
+    The fast trail loop keeps the stops running on its own clock; this adds the exit stages that
+    otherwise exist only inside the normal cycle, which a tripped switch skips: syncing live order
+    states, closing positions left over from an earlier day, and the 15:10 square-off. Without it a
+    trade open when the switch trips would not be squared off at 15:10, and the broker only
+    auto-closes INTRADAY legs while a short spread leg is MARGIN (DHAN_SELL_PRODUCT_TYPE).
+    """
+    if cfg.risk.trading_mode == "LIVE":
+        from index_ai.dhan_orders import sync_open_live_trades
+
+        await asyncio.to_thread(sync_open_live_trades, client)
+    await _close_stale_session_positions(client, cfg)
+    if is_square_off_window():
+        await _square_off_open(client, cfg)
+
+
 async def _run_loop() -> None:
     global _state
     _log(
@@ -1114,6 +1227,10 @@ async def _run_loop() -> None:
         if ks["active"]:
             _state.last_error = "Kill switch active"
             _log("paused", reason="kill_switch", details=ks["reasons"])
+            try:  # no new entries, but what is already open must still be managed and closed
+                await _exits_while_entries_are_off(DhanClient(cfg.dhan), cfg)
+            except Exception as exc:  # never let this stop the loop
+                _log("stage_error", stage="kill_switch_exits", error=_friendly_error(exc))
             await asyncio.sleep(backoff)
             continue
 

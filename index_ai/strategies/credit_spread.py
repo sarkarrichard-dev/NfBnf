@@ -360,7 +360,7 @@ def evaluate_credit_open_trade(
 ) -> dict[str, Any]:
     """Exit credit spreads on the 1:1 index trail (directional verticals), rupee max loss,
     short-strike breach or EOD; iron condors (no direction) use the rupee target/stop rules."""
-    from index_ai.trailing import check_supertrend_exit
+    from index_ai.trailing import check_supertrend_exit, max_loss_exit
 
     _ = risk
     option = dict(trade.get("option") or {})
@@ -416,6 +416,11 @@ def evaluate_credit_open_trade(
                 f"Index trail: {current_index_price:g} crossed the stop {stop:g} "
                 f"({dist:g} pts behind best {best:g}; {locked:+g} pts from entry)."
             )
+
+    if not should_exit:
+        loss_msg = max_loss_exit(trade)  # the per-trade rupee cap, whatever the spread's defined max loss
+        if loss_msg:
+            should_exit, exit_reason = True, loss_msg
 
     if mtm is not None and not should_exit:
         pnl = float(mtm)

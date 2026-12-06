@@ -43,6 +43,52 @@ HEADER = 8
 
 CODE_TICKER, CODE_QUOTE, CODE_OI, CODE_PREV_CLOSE, CODE_FULL, CODE_DISCONNECT = 2, 4, 5, 6, 8, 50
 
+# Numeric exchange-segment code in a packet header, by the segment name used when subscribing
+# (reference/openalgo/broker/dhan/streaming/dhan_mapping.py).
+SEGMENT_CODES = {"IDX_I": 0, "NSE_EQ": 1, "NSE_FNO": 2, "NSE_CURRENCY": 3,
+                 "BSE_EQ": 4, "MCX_COMM": 5, "BSE_CURRENCY": 7, "BSE_FNO": 8}  # fmt: skip
+
+# Extra instruments the scanner wants streamed beyond the indices: the option legs of open
+# positions, so the Rs 3,000 stop can react to the option's own price. They are subscribed on the
+# live connection (and again after any reconnect) but never written to the tick log.
+_wanted: dict[tuple[str, int], None] = {}
+_to_send: list[dict[str, str]] = []
+_watched_codes: set[tuple[int, int]] = set()
+
+
+def request_subscribe(segment: str, security_ids: Any) -> int:
+    """Ask the feed to also stream these instruments. Returns how many were new. Safe to call at any
+    time: with no live connection they are sent on the next connect; with the feed off nothing happens
+    except that the request is remembered."""
+    added = 0
+    for sid in security_ids:
+        key = (segment, int(sid))
+        if key in _wanted:
+            continue
+        _wanted[key] = None
+        _to_send.append({"ExchangeSegment": segment, "SecurityId": str(int(sid))})
+        code = SEGMENT_CODES.get(segment)
+        if code is not None:
+            _watched_codes.add((code, int(sid)))
+        added += 1
+    return added
+
+
+def is_watched(pkt: dict[str, Any]) -> bool:
+    """True for a packet of a requested option leg (kept out of the tick log)."""
+    return (pkt.get("exchange_segment"), pkt.get("security_id")) in _watched_codes
+
+
+async def _drain_subscriptions(ws: Any) -> None:
+    while _to_send:
+        batch = _to_send[:MAX_BATCH]
+        del _to_send[:MAX_BATCH]
+        await ws.send(
+            json.dumps(
+                {"RequestCode": SUBSCRIBE_QUOTE, "InstrumentCount": len(batch), "InstrumentList": batch}
+            )
+        )
+
 # A stream that is TCP-alive but data-dead is the failure mode that matters:
 # the socket looks fine and no ticks arrive. Reconnect on silence, not on error.
 STALL_SECONDS = 90.0
@@ -152,6 +198,7 @@ class FeedState:
             "stalled": bool(age is not None and age > STALL_SECONDS),
             "last_error": self.last_error,
             "subscribed": self.subscribed,
+            "watched_legs": len(_wanted),  # option legs of open trades asked for (rupee-stop watcher)
         }
 
 
@@ -252,6 +299,9 @@ async def run_feed(
                             }
                         )
                     )
+                # a fresh connection knows nothing: ask again for every requested option leg
+                _to_send[:] = [{"ExchangeSegment": seg, "SecurityId": str(sid)} for seg, sid in _wanted]
+                await _drain_subscriptions(ws)
                 last_flush = time.monotonic()
                 # buffer lives across reconnects (declared outside this loop), so this
                 # finally makes a hard drop or a shutdown write what was received
@@ -261,6 +311,7 @@ async def run_feed(
                 # never a stop decision, since on_tick runs before buffering).
                 try:
                     while not (stop and stop.is_set()):
+                        await _drain_subscriptions(ws)  # legs of positions opened since the last packet
                         try:
                             raw = await asyncio.wait_for(ws.recv(), timeout=STALL_SECONDS)
                         except asyncio.TimeoutError:
@@ -278,7 +329,8 @@ async def run_feed(
                                 break
                             _state.ticks += 1
                             _state.last_tick_at = time.monotonic()
-                            buffer.append(pkt)
+                            if not is_watched(pkt):  # option-leg ticks drive stops, never the tick log
+                                buffer.append(pkt)
                             if on_tick:
                                 try:
                                     on_tick(pkt)

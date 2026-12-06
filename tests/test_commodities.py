@@ -76,6 +76,7 @@ def test_lane_plumbing_open_then_close(tmp_path, monkeypatch):
     monkeypatch.setattr(lanes, "load_universe_meta", lambda: {"CRUDEOILM": {"security_id": 1}})
     monkeypatch.setattr(lanes, "entries_open", lambda *a, **k: True)
     monkeypatch.setattr(lanes, "past_squareoff", lambda *a, **k: False)
+    monkeypatch.setattr(lanes, "is_mcx_trading_day", lambda *a, **k: True)  # else it fails every weekend
     monkeypatch.setattr(lanes, "DhanClient", lambda *a, **k: object())
 
     frames = {"5": _two_day_frame("5"), "15": _two_day_frame("15")}

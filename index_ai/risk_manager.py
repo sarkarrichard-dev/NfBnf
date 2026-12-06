@@ -11,7 +11,7 @@ Daily budget (real money only — paper losses cost nothing):
               (tighten, don't stop — Richard's standing preference)
   STOPPED     the whole budget lost -> no new entries in India or crypto today
 
-Each lane's own kill switch (India ₹ limit / 3-loss streak, crypto $ limit)
+Each lane's own kill switch (India ₹ limit / 3 losing trades a day, crypto $ limit)
 still applies on top; this only adds the view across both.
 
 Size suggestions are report-only: a net-negative strategy is flagged "cut to

@@ -4,6 +4,7 @@ from typing import Any
 
 from index_ai.config import RiskSettings
 from index_ai.instruments import IndexInstrument, get_instrument
+from index_ai.risk_policy import MAX_LOSS_PER_TRADE_RUPEES_PER_LOT, max_loss_per_trade
 from index_ai.strategies.strategy_params import StrategyParams, get_strategy_params
 
 
@@ -177,6 +178,32 @@ def _is_long_premium(action: str, transaction_type: str) -> bool:
     return action.upper() in ("BUY_CALL", "BUY_PUT") and transaction_type.upper() == "BUY"
 
 
+def trade_loss_limit(trade: dict[str, Any]) -> tuple[int, float]:
+    """(lots, rupee loss limit) for one open trade: Rs 3,000 per lot x the lots it was opened with."""
+    option = trade.get("option") or {}
+    inst = get_instrument(str(trade.get("instrument") or option.get("instrument") or "NIFTY"))
+    qty = int(option.get("quantity") or 0)
+    lots = max(1, round(qty / inst.lot_size)) if qty > 0 and inst.lot_size else 1
+    return lots, max_loss_per_trade(lots)
+
+
+def max_loss_exit(trade: dict[str, Any]) -> str | None:
+    """Rupee hard stop for any open trade: once its mark-to-market loss reaches
+    max_loss_per_trade_rupees per lot (x the trade's own lots) the trade must exit. Returns the exit
+    reason, or None. No mark-to-market yet (price fetch failed) means no verdict this check; the
+    index trails and the end-of-day close still apply."""
+    mtm = (trade.get("option") or {}).get("mtm_pnl")
+    if mtm is None:
+        return None
+    lots, limit = trade_loss_limit(trade)
+    if float(mtm) <= -limit:
+        return (
+            f"Max loss per trade: \u20b9{float(mtm):,.0f} reached the \u20b9{limit:,.0f} limit "
+            f"(\u20b9{MAX_LOSS_PER_TRADE_RUPEES_PER_LOT:,.0f} per lot x {lots})."
+        )
+    return None
+
+
 def evaluate_open_trade(
     trade: dict[str, Any],
     current_index_price: float,
@@ -236,10 +263,13 @@ def evaluate_open_trade(
 
         updated, profit_hit, profit_reason = evaluate_profit_trail(updated, float(mtm))
 
-    should_exit = trail_hit or st_hit or profit_hit
+    loss_msg = max_loss_exit(trade)
+    should_exit = trail_hit or st_hit or profit_hit or loss_msg is not None
 
     armed = updated.get("trail_armed")
-    if profit_hit and profit_reason:
+    if loss_msg:
+        exit_msg = loss_msg
+    elif profit_hit and profit_reason:
         exit_msg = profit_reason
     elif st_hit and st_reason:
         exit_msg = st_reason
@@ -263,4 +293,5 @@ def evaluate_open_trade(
         "exit_reason": exit_msg if should_exit else None,
         "supertrend_exit": st_hit,
         "profit_trail_exit": profit_hit,
+        "max_loss_exit": loss_msg is not None,
     }

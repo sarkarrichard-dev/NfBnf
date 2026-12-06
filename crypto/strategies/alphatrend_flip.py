@@ -21,6 +21,13 @@ from crypto.strategies.alphatrend import alphatrend
 
 NAME = "alphatrend_4h"
 
+# A gap in scanning (server off, network down) leaves the saved cursor ``last_ts`` many bars behind. The missed
+# bars are still replayed -- to keep the structure and to manage an open position -- but an entry may only be
+# FILLED on one of the newest bars: a limit fill from days ago is not a trade we could have taken.
+# 2026-10-26: after a 10-day outage this replayed old signals as live, re-entered the same stale fill on every scan
+# and journalled about 40 phantom losing trades (plus two phantom positions that were still open).
+MAX_CATCHUP_BARS = 1  # normal running only ever sees one new bar per scan, so the newest bar is all it needs
+
 
 @dataclass(frozen=True)
 class AlphaTrendFlipConfig:
@@ -78,6 +85,7 @@ def step(
     last, pend = st["last_ts"], st["pend"]
     for t in range(1, n):
         act = last is not None and ts[t] > last
+        can_enter = act and t >= n - MAX_CATCHUP_BARS  # only the newest bars may fill an entry
         if act and pos and _stopped(pos, lo[t], h[t]):
             st.update(position=None)
             ev.update(
@@ -95,22 +103,28 @@ def step(
         if act and pend and pos is None:
             d, lim = pend["d"], pend["limit"]
             if (d > 0 and lo[t] <= lim) or (d < 0 and h[t] >= lim):
-                e = min(o[t], lim) if d > 0 else max(o[t], lim)
-                side = "long" if d > 0 else "short"
-                stop = e * (1 - d * cfg.stop_pct / 100.0) if cfg.stop_pct else None
-                st["position"], st["pend"] = (
-                    {"side": side, "entry_price": float(e), "stop": stop},
-                    None,
-                )
-                ev.update(  # last_ts stays on the previous bar: the next scan re-reads this bar's own exit signal
-                    event="enter",
-                    side=side,
-                    price=float(e),
-                    ts=ts[t],
-                    limit_entry=True,
-                    reason=f"AlphaTrend {'BUY' if d > 0 else 'SELL'} flip, limit at the signal close {lim:.6g}",
-                )
-                return st, ev
+                if not can_enter:
+                    pend = None  # it filled while we were not scanning: not a trade we could have taken
+                else:
+                    e = min(o[t], lim) if d > 0 else max(o[t], lim)
+                    side = "long" if d > 0 else "short"
+                    stop = e * (1 - d * cfg.stop_pct / 100.0) if cfg.stop_pct else None
+                    st["position"], st["pend"] = (
+                        {"side": side, "entry_price": float(e), "stop": stop},
+                        None,
+                    )
+                    # last_ts goes to the bar BEFORE the fill: the next scan re-reads this bar's own exit signal
+                    # and never the older, unprocessed bars (checked against a stop that did not exist yet)
+                    st["last_ts"] = max(last, ts[t - 1])
+                    ev.update(
+                        event="enter",
+                        side=side,
+                        price=float(e),
+                        ts=ts[t],
+                        limit_entry=True,
+                        reason=f"AlphaTrend {'BUY' if d > 0 else 'SELL'} flip, limit at the signal close {lim:.6g}",
+                    )
+                    return st, ev
         d_sig = 1 if buy[t - 1] else -1 if sell[t - 1] else 0
         if act and d_sig:
             if pos and (1 if pos["side"] == "long" else -1) != d_sig:

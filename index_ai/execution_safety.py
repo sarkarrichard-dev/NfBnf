@@ -506,6 +506,18 @@ def validate_execution_plan(
             "instrument_mismatch",
         )
 
+    if app_settings.risk.trading_mode == "LIVE":
+        from index_ai.risk_policy import live_instruments
+
+        allowed = live_instruments()
+        if allowed is not None and inst_key.upper() not in allowed:
+            return SafetyCheck(
+                False,
+                f"{inst_key} is not in LIVE_INSTRUMENTS ({', '.join(sorted(allowed))}): it keeps "
+                "scanning and recording data but sends no real orders.",
+                "instrument_not_live",
+            )
+
     tx = str(option.get("transaction_type") or "BUY").upper()
     ok, reason = check_execution_gates(
         risk=app_settings.risk,
